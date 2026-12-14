@@ -185,6 +185,7 @@ public sealed class AppController : ObservableObject
             }
             _startedReplayOnce = true;
             ReplayActive = active;
+            await RefreshTrackNamesAsync();
             SettingsChanged?.Invoke(); // Clip-Ordner könnte sich geändert haben
         }
         catch (Exception ex)
@@ -195,6 +196,32 @@ public sealed class AppController : ObservableObject
             ObsStatus = msg;
             if (msg != _lastConnectError) Log.Write("OBS-Verbindung fehlgeschlagen: " + ex.Message);
             _lastConnectError = msg;
+        }
+    }
+
+    /// <summary>
+    /// Holt die Spurnamen aus OBS (wenn eingeschaltet) und speichert sie in den Einstellungen.
+    /// Gibt die aktuellen Namen zurück.
+    /// </summary>
+    public async Task<List<string>?> RefreshTrackNamesAsync(bool force = false)
+    {
+        if ((!Settings.AutoTrackNamesFromObs && !force) || !Obs.IsConnected) return null;
+        try
+        {
+            var names = await Obs.GetTrackNamesAsync();
+            if (!names.SequenceEqual(Settings.TrackNames))
+            {
+                Settings.TrackNames = names;
+                Settings.Save();
+                Log.Write("Spurnamen aus OBS: " + string.Join(" | ", names));
+                SettingsChanged?.Invoke();
+            }
+            return names;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Spurnamen aus OBS: " + ex.Message);
+            return null;
         }
     }
 
@@ -280,7 +307,7 @@ public sealed class AppController : ObservableObject
     }
 
     private static void ShowError(string title, string message)
-        => MessageBox.Show(message, "ClipTool – " + title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        => Dialog.Show(message, "ClipTool – " + title, MessageBoxButton.OK, MessageBoxImage.Warning);
 
     // ================= Ereignisse =================
 
@@ -312,6 +339,7 @@ public sealed class AppController : ObservableObject
             FileSize = size,
         });
         Stats.AddClip(string.IsNullOrEmpty(name) ? null : name);
+        _ = StoreTrackNamesForClipAsync(path);
 
         if (Settings.PlaySoundOnSave) SoundPlayerHelper.PlayClipSound();
         ((App)Application.Current).ShowOverlay("Clip gespeichert",
@@ -322,6 +350,16 @@ public sealed class AppController : ObservableObject
         // Editor im Hintergrund öffnen (klaut dem Spiel nicht den Fokus)
         if (Settings.OpenEditorAfterClip)
             ((App)Application.Current).OpenEditor(path, activate: false);
+    }
+
+    /// <summary>Merkt sich beim Clip, wie die Spuren in dem Moment hiessen.</summary>
+    private async Task StoreTrackNamesForClipAsync(string path)
+    {
+        var names = await RefreshTrackNamesAsync() ?? Settings.TrackNames.ToList();
+        var meta = Library.GetMeta(path);
+        if (meta == null) return;
+        meta.TrackNames = names;
+        Library.SetMeta(path, meta);
     }
 
     public void SaveSettings(AppSettings s)

@@ -119,7 +119,7 @@ public partial class ProfileView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Profilbild", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Dialog.Show(ex.Message, "Profilbild", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

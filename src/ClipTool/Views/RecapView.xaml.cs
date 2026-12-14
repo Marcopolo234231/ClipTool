@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using ClipTool.Core;
+using ClipTool.Services;
 
 namespace ClipTool.Views;
 
@@ -56,7 +57,7 @@ public partial class RecapView : UserControl
     private void Remove(object sender, bool never)
     {
         if (sender is not FrameworkElement { DataContext: RecapRow row }) return;
-        if (MessageBox.Show($"„{row.Name}“ aus dem Recap löschen?", "Recap", MessageBoxButton.YesNo,
+        if (Dialog.Show($"„{row.Name}“ aus dem Recap löschen?", "Recap", MessageBoxButton.YesNo,
                 MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
         App.Ctl.Stats.RemoveGame(row.Name);
@@ -69,7 +70,7 @@ public partial class RecapView : UserControl
                 : s.GameNames.FirstOrDefault(kv => kv.Value == row.Name).Key ?? App.Ctl.Library.ExeForGame(row.Name);
             if (exe == null)
             {
-                MessageBox.Show($"Ich weiss nicht, welches Programm zu „{row.Name}“ gehört. Trag es in den Einstellungen bei „Zählt nie als Spiel“ ein.", "Recap");
+                Dialog.Show($"Ich weiss nicht, welches Programm zu „{row.Name}“ gehört. Trag es in den Einstellungen bei „Zählt nie als Spiel“ ein.", "Recap");
             }
             else if (!s.NeverGames.Contains(exe, StringComparer.OrdinalIgnoreCase)) s.NeverGames.Add(exe);
             App.Ctl.SaveSettings(s);

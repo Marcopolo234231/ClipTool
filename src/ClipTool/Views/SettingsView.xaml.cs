@@ -52,6 +52,7 @@ public partial class SettingsView : UserControl
 
         for (int i = 0; i < 6; i++) _trackBoxes[i].Text = s.GetTrackName(i);
         FirstIsMixCheck.IsChecked = s.FirstTrackIsMix;
+        AutoTrackNamesCheck.IsChecked = s.AutoTrackNamesFromObs;
 
         OverlayCheck.IsChecked = s.ShowOverlay;
         SoundCheck.IsChecked = s.PlaySoundOnSave;
@@ -96,6 +97,7 @@ public partial class SettingsView : UserControl
 
         s.TrackNames = _trackBoxes.Select((tb, i) => string.IsNullOrWhiteSpace(tb.Text) ? $"Spur {i + 1}" : tb.Text.Trim()).ToList();
         s.FirstTrackIsMix = FirstIsMixCheck.IsChecked == true;
+        s.AutoTrackNamesFromObs = AutoTrackNamesCheck.IsChecked == true;
 
         s.ShowOverlay = OverlayCheck.IsChecked == true;
         s.PlaySoundOnSave = SoundCheck.IsChecked == true;
@@ -216,6 +218,20 @@ public partial class SettingsView : UserControl
     // Solange man im Feld ist, den alten Hotkey loslassen, sonst kommt die Taste gar nicht im Feld an
     private void HotkeyBox_GotFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => App.Ctl.SuspendHotkeys();
     private void HotkeyBox_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => App.Ctl.ApplyHotkeys();
+
+    private async void TrackNamesFromObs_Click(object sender, RoutedEventArgs e)
+    {
+        if (!App.Ctl.Obs.IsConnected)
+        {
+            TrackNamesInfo.Text = "OBS ist nicht verbunden.";
+            return;
+        }
+        TrackNamesInfo.Text = "Hole Namen …";
+        var names = await App.Ctl.RefreshTrackNamesAsync(force: true);
+        if (names == null) { TrackNamesInfo.Text = "Ging nicht, siehe Log."; return; }
+        for (int i = 0; i < 6 && i < names.Count; i++) _trackBoxes[i].Text = names[i];
+        TrackNamesInfo.Text = "Übernommen ✓";
+    }
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
         => await ((App)Application.Current).CheckForUpdateAsync(manual: true);

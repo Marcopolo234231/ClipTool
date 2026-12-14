@@ -23,8 +23,14 @@ public class ClipItem : ObservableObject
     public string Game => Clip.Game;
     public string Title => Clip.DisplayTitle;
     public string SubText => string.IsNullOrWhiteSpace(Clip.Title)
-        ? UiHelpers.FormatDate(Clip.Date)
-        : $"{Clip.Game} · {UiHelpers.FormatDate(Clip.Date)}";
+        ? $"{UiHelpers.FormatDate(Clip.Date)} · {UiHelpers.FormatSize(Clip.Size)}"
+        : $"{Clip.Game} · {UiHelpers.FormatDate(Clip.Date)} · {UiHelpers.FormatSize(Clip.Size)}";
+
+    private bool _isSelected;
+    public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
+
+    private bool _selectMode;
+    public bool SelectMode { get => _selectMode; set => Set(ref _selectMode, value); }
     public string DurationText => Clip.Duration > 0 ? UiHelpers.FormatTime(Clip.Duration) : "…";
     public string TracksText => Clip.AudioTracks > 0 ? $"{Clip.AudioTracks} Spuren" : "…";
     public string StarGlyph => Clip.Favorite ? "" : "";
@@ -58,6 +64,10 @@ public partial class LibraryView : UserControl
 
     private ClipLibrary Lib => App.Ctl.Library;
 
+    private enum SortMode { Newest, Oldest, Largest, Longest, Name, Game }
+    private SortMode _sort = SortMode.Newest;
+    private bool _selectMode;
+
     public LibraryView()
     {
         InitializeComponent();
@@ -87,7 +97,13 @@ public partial class LibraryView : UserControl
 
         // Vorhandene Vorschaubilder gleich übernehmen, damit nichts flackert
         var oldThumbs = _all.ToDictionary(i => i.Clip.Path, i => i.Thumb, StringComparer.OrdinalIgnoreCase);
-        _all = clips.Select(c => new ClipItem(c) { Thumb = oldThumbs.GetValueOrDefault(c.Path) }).ToList();
+        var oldSelected = _all.Where(i => i.IsSelected).Select(i => i.Clip.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _all = clips.Select(c => new ClipItem(c)
+        {
+            Thumb = oldThumbs.GetValueOrDefault(c.Path),
+            SelectMode = _selectMode,
+            IsSelected = oldSelected.Contains(c.Path),
+        }).ToList();
         BuildChips();
         ApplyFilter();
 
@@ -211,10 +227,22 @@ public partial class LibraryView : UserControl
              c.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
              c.Clip.FileName.Contains(q, StringComparison.OrdinalIgnoreCase)));
 
+        items = _sort switch
+        {
+            SortMode.Oldest => items.OrderBy(c => c.Clip.Date),
+            SortMode.Largest => items.OrderByDescending(c => c.Clip.Size),
+            SortMode.Longest => items.OrderByDescending(c => c.Clip.Duration),
+            SortMode.Name => items.OrderBy(c => c.Title, StringComparer.CurrentCultureIgnoreCase),
+            SortMode.Game => items.OrderBy(c => c.Game, StringComparer.CurrentCultureIgnoreCase).ThenByDescending(c => c.Clip.Date),
+            _ => items.OrderByDescending(c => c.Clip.Date),
+        };
+
         _visible.Clear();
         foreach (var i in items) _visible.Add(i);
 
-        CountText.Text = $"{_all.Count} Clips · {App.Ctl.ClipFolder}";
+        var total = _all.Sum(c => c.Clip.Size);
+        CountText.Text = $"{_all.Count} Clips · {UiHelpers.FormatSize(total)} · {App.Ctl.ClipFolder}";
+        UpdateSelectionBar();
         EmptyHint.Visibility = _visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_all.Count == 0)
         {
@@ -254,7 +282,162 @@ public partial class LibraryView : UserControl
 
     private void Card_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (ItemFrom(sender) is { } item) OpenEditor(item);
+        if (ItemFrom(sender) is not { } item) return;
+        bool ctrl = System.Windows.Input.Keyboard.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Control);
+        if (_selectMode || ctrl)
+        {
+            if (!_selectMode) SetSelectMode(true);
+            item.IsSelected = !item.IsSelected;
+            UpdateSelectionBar();
+        }
+        else OpenEditor(item);
+    }
+
+    // ================= Sortieren =================
+
+    private void Sort_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = SortButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var (mode, label) in new[]
+                 {
+                     (SortMode.Newest, "Neueste zuerst"), (SortMode.Oldest, "Älteste zuerst"),
+                     (SortMode.Largest, "Grösste zuerst"), (SortMode.Longest, "Längste zuerst"),
+                     (SortMode.Name, "Name (A–Z)"), (SortMode.Game, "Spiel (A–Z)"),
+                 })
+        {
+            var mi = new MenuItem { Header = label, IsCheckable = true, IsChecked = _sort == mode };
+            var m = mode;
+            mi.Click += (_, _) =>
+            {
+                _sort = m;
+                SortText.Text = label.Replace(" zuerst", "");
+                ApplyFilter();
+            };
+            menu.Items.Add(mi);
+        }
+        menu.IsOpen = true;
+    }
+
+    // ================= Mehrere auswählen =================
+
+    private void SetSelectMode(bool on)
+    {
+        _selectMode = on;
+        foreach (var i in _all)
+        {
+            i.SelectMode = on;
+            if (!on) i.IsSelected = false;
+        }
+        SelectText.Text = on ? "Auswahl beenden" : "Auswählen";
+        UpdateSelectionBar();
+    }
+
+    private void SelectMode_Click(object sender, RoutedEventArgs e) => SetSelectMode(!_selectMode);
+
+    private List<ClipItem> Selected => _all.Where(i => i.IsSelected).ToList();
+
+    private void UpdateSelectionBar()
+    {
+        SelectionBar.Visibility = _selectMode ? Visibility.Visible : Visibility.Collapsed;
+        var sel = Selected;
+        SelectionText.Text = sel.Count == 1 ? "1 Clip ausgewählt" : $"{sel.Count} Clips ausgewählt";
+        SelectionSub.Text = sel.Count == 0
+            ? "Klick auf Clips, um sie auszuwählen. Esc = fertig."
+            : $"{UiHelpers.FormatSize(sel.Sum(c => c.Clip.Size))} · {UiHelpers.FormatTime(sel.Sum(c => c.Clip.Duration))} lang";
+    }
+
+    private void SelectAll_Click(object sender, RoutedEventArgs e)
+    {
+        bool all = _visible.All(i => i.IsSelected);
+        foreach (var i in _visible) i.IsSelected = !all;
+        UpdateSelectionBar();
+    }
+
+    private void Library_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.OriginalSource is TextBox) return;
+        if (e.Key == System.Windows.Input.Key.Escape && _selectMode) { SetSelectMode(false); e.Handled = true; }
+        else if (e.Key == System.Windows.Input.Key.A && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+        {
+            if (!_selectMode) SetSelectMode(true);
+            foreach (var i in _visible) i.IsSelected = true;
+            UpdateSelectionBar();
+            e.Handled = true;
+        }
+        else if (e.Key == System.Windows.Input.Key.Delete && Selected.Count > 0)
+        {
+            SelectionDelete_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+    }
+
+    private void SelectionFavorite_Click(object sender, RoutedEventArgs e)
+    {
+        var sel = Selected;
+        if (sel.Count == 0) return;
+        bool makeFav = !sel.All(i => i.Clip.Favorite); // alle schon Favorit → wieder weg
+        foreach (var i in sel) { Lib.SetFavorite(i.Clip, makeFav); i.Refresh(); }
+        BuildChips();
+        ApplyFilter();
+    }
+
+    private void SelectionCollection_Click(object sender, RoutedEventArgs e)
+    {
+        var sel = Selected;
+        if (sel.Count == 0) return;
+        var menu = new ContextMenu { PlacementTarget = SelectionCollectionButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        foreach (var col in Lib.Collections)
+        {
+            var c = col;
+            var mi = new MenuItem { Header = c, IsCheckable = true, IsChecked = sel.All(i => i.Clip.Collections.Contains(c)) };
+            mi.Click += (_, _) =>
+            {
+                foreach (var i in sel) Lib.SetInCollection(i.Clip, c, mi.IsChecked);
+                BuildChips();
+                ApplyFilter();
+            };
+            menu.Items.Add(mi);
+        }
+        if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+        var neu = new MenuItem { Header = "Neue Sammlung …" };
+        neu.Click += (_, _) =>
+        {
+            var name = InputDialog.Ask(Window.GetWindow(this), "Neue Sammlung", "Name der Sammlung:");
+            if (string.IsNullOrWhiteSpace(name)) return;
+            Lib.AddCollection(name);
+            var real = Lib.Collections.First(c => string.Equals(c, name, StringComparison.OrdinalIgnoreCase));
+            foreach (var i in sel) Lib.SetInCollection(i.Clip, real, true);
+            BuildChips();
+            ApplyFilter();
+        };
+        menu.Items.Add(neu);
+        menu.IsOpen = true;
+    }
+
+    private async void SelectionDelete_Click(object sender, RoutedEventArgs e)
+    {
+        var sel = Selected;
+        if (sel.Count == 0) return;
+        var size = UiHelpers.FormatSize(sel.Sum(i => i.Clip.Size));
+        if (Dialog.Show($"{sel.Count} Clips ({size}) in den Papierkorb verschieben?\n\nDu kannst sie dort wiederherstellen, bis du den Papierkorb leerst.",
+                "Clips löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
+        int failed = 0;
+        foreach (var i in sel)
+        {
+            if (Native.MoveToRecycleBin(i.Clip.Path))
+            {
+                Lib.RemoveMeta(i.Clip.Path);
+                try { File.Delete(i.Clip.ThumbnailPath); } catch { }
+            }
+            else failed++;
+        }
+        if (failed > 0)
+            Dialog.Show($"{failed} Clips konnten nicht gelöscht werden. Sind sie vielleicht noch im Editor offen?", "Clips löschen",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        await ReloadAsync();
+        UpdateSelectionBar();
     }
 
     private void Star_Click(object sender, RoutedEventArgs e)
@@ -326,7 +509,7 @@ public partial class LibraryView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex is IOException && !ex.Message.Contains("gibt es schon")
+            Dialog.Show(ex is IOException && !ex.Message.Contains("gibt es schon")
                     ? "Umbenennen ging nicht. Ist der Clip vielleicht noch im Editor oder in einem anderen Programm offen?"
                     : ex.Message,
                 "Umbenennen", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -358,12 +541,12 @@ public partial class LibraryView : UserControl
             BuildChips();
             ApplyFilter();
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Sammlung umbenennen"); }
+        catch (Exception ex) { Dialog.Show(ex.Message, "Sammlung umbenennen"); }
     }
 
     private void DeleteCollection(string name)
     {
-        if (MessageBox.Show($"Sammlung „{name}“ löschen? Die Clips selbst bleiben erhalten.", "Sammlung löschen",
+        if (Dialog.Show($"Sammlung „{name}“ löschen? Die Clips selbst bleiben erhalten.", "Sammlung löschen",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         Lib.DeleteCollection(name);
         foreach (var i in _all) i.Clip.Collections.Remove(name);
@@ -376,7 +559,7 @@ public partial class LibraryView : UserControl
     {
         if (!App.Ctl.FFmpeg.IsAvailable)
         {
-            MessageBox.Show("Dafür braucht es FFmpeg (siehe Anleitung).", "Für Discord");
+            Dialog.Show("Dafür braucht es FFmpeg (siehe Anleitung).", "Für Discord");
             return;
         }
         var old = CountText.Text;
@@ -392,13 +575,13 @@ public partial class LibraryView : UserControl
         {
             CountText.Text = old;
             Log.Write("Discord-Kopie: " + ex);
-            MessageBox.Show(ex.Message, "Für Discord", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Dialog.Show(ex.Message, "Für Discord", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
     private async Task DeleteAsync(ClipItem item)
     {
-        var r = MessageBox.Show($"„{item.Title}“ ({item.Clip.FileName}) in den Papierkorb verschieben?", "Clip löschen",
+        var r = Dialog.Show($"„{item.Title}“ ({item.Clip.FileName}) in den Papierkorb verschieben?", "Clip löschen",
             MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (r != MessageBoxResult.Yes) return;
 
@@ -410,7 +593,7 @@ public partial class LibraryView : UserControl
         }
         else
         {
-            MessageBox.Show("Löschen ging nicht. Ist der Clip vielleicht noch im Editor offen?", "Clip löschen",
+            Dialog.Show("Löschen ging nicht. Ist der Clip vielleicht noch im Editor offen?", "Clip löschen",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

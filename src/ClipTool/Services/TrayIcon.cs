@@ -17,7 +17,13 @@ public sealed class TrayIcon : IDisposable
             Visible = true,
         };
 
-        var menu = new WinForms.ContextMenuStrip();
+        var menu = new WinForms.ContextMenuStrip
+        {
+            Renderer = new DarkMenuRenderer(),
+            ShowImageMargin = false,
+            Font = new System.Drawing.Font("Segoe UI", 9.5f),
+            Padding = new WinForms.Padding(4),
+        };
         menu.Items.Add("Öffnen", null, (_, _) => app.ShowMainWindow());
         menu.Items.Add("Clip speichern", null, async (_, _) => await App.Ctl.SaveClipAsync());
         menu.Items.Add("Screenshot", null, async (_, _) => await App.Ctl.TakeScreenshotAsync());

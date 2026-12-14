@@ -1,3 +1,4 @@
+using ClipTool.Services;
 using System.Windows;
 using System.Windows.Input;
 
@@ -9,6 +10,7 @@ public partial class InputDialog : Window
     public InputDialog()
     {
         InitializeComponent();
+        WindowStyling.Apply(this);
         Loaded += (_, _) => { InputBox.Focus(); InputBox.SelectAll(); };
     }
 

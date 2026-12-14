@@ -60,7 +60,7 @@ public partial class App : Application
         if (firstRun)
         {
             var hasObs = ObsLauncher.FindObs(null) != null;
-            var answer = MessageBox.Show(
+            var answer = Dialog.Show(
                 (hasObs ? "OBS wurde auf diesem PC gefunden.\n\n" : "OBS wurde auf diesem PC nicht gefunden.\n\n") +
                 "Soll ClipTool auf diesem PC OBS automatisch öffnen und den Replay-Puffer starten?\n\n" +
                 "Das kannst du später in den Einstellungen jederzeit ändern.",
@@ -88,7 +88,7 @@ public partial class App : Application
         _ = StartupChecksAsync();
 
         if (e.Args.Contains("--update-failed"))
-            MessageBox.Show("Das Update konnte nicht gebaut werden, darum läuft noch die alte Version.\n\n" +
+            Dialog.Show("Das Update konnte nicht gebaut werden, darum läuft noch die alte Version.\n\n" +
                             "Schick Claude den Fehlertext aus dem schwarzen Fenster. Beim nächsten Start wird es wieder versucht.",
                 "ClipTool – Update", MessageBoxButton.OK, MessageBoxImage.Warning);
 
@@ -98,7 +98,7 @@ public partial class App : Application
     private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         Log.Write("Unerwarteter Fehler: " + e.Exception);
-        MessageBox.Show(e.Exception.Message + "\n\nDetails stehen in:\n" + AppPaths.LogFile,
+        Dialog.Show(e.Exception.Message + "\n\nDetails stehen in:\n" + AppPaths.LogFile,
             "ClipTool – Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;
     }
@@ -139,7 +139,7 @@ public partial class App : Application
         if (Ctl.FFmpeg.IsAvailable || Ctl.Settings.FfmpegPromptShown) return;
         Ctl.Settings.FfmpegPromptShown = true;
         Ctl.Settings.Save();
-        var r = MessageBox.Show(
+        var r = Dialog.Show(
             "FFmpeg fehlt noch. Ohne FFmpeg gibt es keine Vorschaubilder und der Editor und der Export gehen nicht.\n\n" +
             "Soll ClipTool FFmpeg jetzt mit winget installieren? Es geht ein schwarzes Fenster auf, " +
             "dort musst du eventuell noch mit J bestätigen.\n\n(Geht später auch in den Einstellungen unter „Ordner“.)",
@@ -158,7 +158,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show("winget konnte nicht gestartet werden: " + ex.Message +
+            Dialog.Show("winget konnte nicht gestartet werden: " + ex.Message +
                             "\n\nDu kannst FFmpeg auch selbst von https://www.gyan.dev/ffmpeg/builds/ holen.", "FFmpeg");
         }
     }
@@ -177,14 +177,14 @@ public partial class App : Application
             var rel = await GitHubUpdater.GetLatestAsync();
             if (rel == null || rel.Version <= current)
             {
-                if (manual) MessageBox.Show($"Du hast schon die neueste Version ({current}).", "ClipTool – Updates");
+                if (manual) Dialog.Show($"Du hast schon die neueste Version ({current}).", "ClipTool – Updates");
                 return;
             }
             if (!manual && Ctl.Settings.SkippedVersion == rel.Version.ToString()) return;
 
             var notes = rel.Notes.Trim();
             if (notes.Length > 700) notes = notes[..700] + " …";
-            var r = MessageBox.Show(
+            var r = Dialog.Show(
                 $"ClipTool {rel.Version} ist da (du hast {current}).\n\n{notes}\n\n" +
                 "Ja = jetzt updaten (ClipTool startet danach neu)\nNein = diese Version überspringen\nAbbrechen = später erinnern",
                 "ClipTool – Update", MessageBoxButton.YesNoCancel, MessageBoxImage.Information);
@@ -204,7 +204,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             Log.Write("Update-Suche: " + ex.Message);
-            if (manual) MessageBox.Show("Konnte nicht nach Updates suchen:\n" + ex.Message, "ClipTool – Updates",
+            if (manual) Dialog.Show("Konnte nicht nach Updates suchen:\n" + ex.Message, "ClipTool – Updates",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { _checkingUpdate = false; }
@@ -244,5 +244,24 @@ public partial class App : Application
         var brush = new SolidColorBrush(c);
         brush.Freeze();
         Current.Resources["AccentBrush"] = brush;
+
+        // Verlauf: Akzentfarbe → etwas hellere, leicht verschobene Farbe
+        var c2 = Color.FromRgb((byte)Math.Min(255, c.R * 0.75 + 40), (byte)Math.Min(255, c.G * 0.85 + 50), (byte)Math.Min(255, c.B * 0.9 + 30));
+        var grad = new LinearGradientBrush(c, c2, new Point(0, 0), new Point(1, 1));
+        grad.Freeze();
+        Current.Resources["AccentGradient"] = grad;
+
+        // Leichtes Leuchten oben rechts im Hauptfenster
+        var glow = new RadialGradientBrush
+        {
+            Center = new Point(0.95, 0), GradientOrigin = new Point(0.95, 0), RadiusX = 0.8, RadiusY = 0.9,
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(0x2A, c.R, c.G, c.B), 0),
+                new GradientStop(Color.FromArgb(0x00, c.R, c.G, c.B), 1),
+            },
+        };
+        glow.Freeze();
+        Current.Resources["AccentGlowBrush"] = glow;
     }
 }

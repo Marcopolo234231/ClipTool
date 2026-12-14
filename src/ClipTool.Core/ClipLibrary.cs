@@ -20,6 +20,8 @@ public class ClipMeta
     public bool Favorite { get; set; }
     /// <summary>Sammlungen, in denen der Clip ist (ein Clip kann in mehreren sein).</summary>
     public List<string> Collections { get; set; } = new();
+    /// <summary>Spurnamen zum Zeitpunkt der Aufnahme (aus OBS).</summary>
+    public List<string> TrackNames { get; set; } = new();
 }
 
 public class ClipInfo
@@ -32,6 +34,7 @@ public class ClipInfo
     public string Title { get; set; } = "";
     public bool Favorite { get; set; }
     public List<string> Collections { get; set; } = new();
+    public List<string> TrackNames { get; set; } = new();
     public double Duration { get; set; }
     public int AudioTracks { get; set; }
     public int Width { get; set; }
@@ -55,7 +58,7 @@ public class ClipLibrary
     {
         _meta = new Dictionary<string, ClipMeta>(
             JsonStore.Load<Dictionary<string, ClipMeta>>(AppPaths.ClipsFile), StringComparer.OrdinalIgnoreCase);
-        foreach (var m in _meta.Values) m.Collections ??= new();
+        foreach (var m in _meta.Values) { m.Collections ??= new(); m.TrackNames ??= new(); }
         _collections = JsonStore.Load<List<string>>(CollectionsFile);
     }
 
@@ -138,6 +141,7 @@ public class ClipLibrary
             clip.Title = meta.Title ?? "";
             clip.Favorite = meta.Favorite;
             clip.Collections = new List<string>(meta.Collections ?? new());
+            clip.TrackNames = new List<string>(meta.TrackNames ?? new());
             if (meta.FileSize == clip.Size)
             {
                 clip.Duration = meta.Duration;

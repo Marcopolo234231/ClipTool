@@ -129,6 +129,47 @@ public sealed class ObsWebSocketClient : IDisposable
         return r.TryGetProperty("recordDirectory", out var d) ? d.GetString() : null;
     }
 
+    /// <summary>
+    /// Alle Audio-Quellen mit ihren Spuren. Quellen ohne Ton (z.B. Bilder) werden übersprungen.
+    /// </summary>
+    public async Task<List<ObsAudioSource>> GetAudioSourcesAsync()
+    {
+        var result = new List<ObsAudioSource>();
+        var list = await RequestAsync("GetInputList");
+        foreach (var input in list.GetProperty("inputs").EnumerateArray())
+        {
+            var name = input.GetProperty("inputName").GetString() ?? "";
+            var kind = input.TryGetProperty("unversionedInputKind", out var uk) ? uk.GetString() ?? ""
+                     : input.TryGetProperty("inputKind", out var k) ? k.GetString() ?? "" : "";
+
+            bool[] tracks;
+            try
+            {
+                var at = await RequestAsync("GetInputAudioTracks", new JsonObject { ["inputName"] = name });
+                var t = at.GetProperty("inputAudioTracks");
+                tracks = Enumerable.Range(1, 6)
+                    .Select(i => t.TryGetProperty(i.ToString(), out var v) && v.ValueKind == JsonValueKind.True)
+                    .ToArray();
+            }
+            catch (ObsException) { continue; } // Quelle ohne Ton
+
+            string? window = null;
+            try
+            {
+                var st = await RequestAsync("GetInputSettings", new JsonObject { ["inputName"] = name });
+                if (st.TryGetProperty("inputSettings", out var set) && set.TryGetProperty("window", out var w))
+                    window = w.GetString();
+            }
+            catch (ObsException) { }
+
+            result.Add(new ObsAudioSource(name, kind, window, tracks));
+        }
+        return result;
+    }
+
+    /// <summary>Schöne Spurnamen 1–6 aus OBS.</summary>
+    public async Task<List<string>> GetTrackNamesAsync() => TrackNaming.Build(await GetAudioSourcesAsync());
+
     /// <summary>Name der Szene, die gerade aufgenommen wird.</summary>
     public async Task<string> GetCurrentSceneAsync()
     {

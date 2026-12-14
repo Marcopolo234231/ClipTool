@@ -107,9 +107,13 @@ public partial class EditorWindow : Window
     private bool _draggingCrop;
     private double _dragOffset;
 
+    // Tonwellen
+    private readonly List<ClipTool.Controls.WaveformView> _waves = new();
+
     public EditorWindow(ClipInfo clip)
     {
         InitializeComponent();
+        WindowStyling.Apply(this);
         _clip = clip;
         TrackList.ItemsSource = _tracks;
         TitleText.Text = clip.DisplayTitle;
@@ -146,7 +150,10 @@ public partial class EditorWindow : Window
             var s = App.Ctl.Settings;
             for (int i = 0; i < _probe.AudioTrackCount; i++)
             {
-                var name = !string.IsNullOrWhiteSpace(_probe.AudioTitles[i]) ? _probe.AudioTitles[i] : s.GetTrackName(i);
+                // Name: aus der Datei → wie die Spur beim Aufnehmen hiess → aus den Einstellungen
+                var name = !string.IsNullOrWhiteSpace(_probe.AudioTitles[i]) ? _probe.AudioTitles[i]
+                         : i < _clip.TrackNames.Count && !string.IsNullOrWhiteSpace(_clip.TrackNames[i]) ? _clip.TrackNames[i]
+                         : s.GetTrackName(i);
                 var vm = new TrackVm(i, name);
                 if (i == 0 && s.FirstTrackIsMix && _probe.AudioTrackCount > 1) vm.Muted = true;
                 vm.Changed += t => _audio?.SetVolume(t.Index, t.Volume, t.Muted);
@@ -176,6 +183,7 @@ public partial class EditorWindow : Window
             {
                 _audio = new AudioPreview(wavs);
                 foreach (var t in _tracks) _audio.SetVolume(t.Index, t.Volume, t.Muted);
+                _ = BuildWaveformsAsync(wavs);
             }
 
             LoadingText.Visibility = Visibility.Collapsed;
@@ -250,6 +258,7 @@ public partial class EditorWindow : Window
         if (_audio != null) _audio.Position = t;
         Bar.Position = t;
         UpdateTimeText(t);
+        UpdateWaveLine(t);
     }
 
     private void OnTimer()
@@ -278,6 +287,7 @@ public partial class EditorWindow : Window
         }
         Bar.Position = pos;
         UpdateTimeText(pos);
+        UpdateWaveLine(pos);
     }
 
     private void UpdateTimeText(double pos)
@@ -286,6 +296,7 @@ public partial class EditorWindow : Window
     private void UpdateTrimTexts()
     {
         if (_ready) UpdateEffects();
+        UpdateWaveTrim();
         StartText.Text = UiHelpers.FormatTime(Bar.Start, true);
         EndText.Text = UiHelpers.FormatTime(Bar.End, true);
         LengthText.Text = (Bar.End - Bar.Start).ToString("0.0", CultureInfo.InvariantCulture) + " s";
@@ -323,6 +334,61 @@ public partial class EditorWindow : Window
             tb.SelectAll();
             e.Handled = true;
         }
+    }
+
+    // ================= Tonwellen =================
+
+    private async Task BuildWaveformsAsync(List<string> wavs)
+    {
+        try
+        {
+            var peaks = await Task.Run(() => wavs.Select(w => ClipTool.Controls.WaveformView.ComputePeaks(w)).ToList());
+            WaveNames.Children.Clear();
+            WavePanel.Children.Clear();
+            _waves.Clear();
+            foreach (var t in _tracks)
+            {
+                if (t.Index >= peaks.Count) continue;
+                var wave = new ClipTool.Controls.WaveformView
+                {
+                    Color = (t.ColorBrush as SolidColorBrush)?.Color ?? Colors.CornflowerBlue,
+                    VolumePercent = t.Volume,
+                    Muted = t.Muted,
+                    Margin = new Thickness(0, 0, 0, 4),
+                    ToolTip = t.Name,
+                };
+                wave.SetPeaks(peaks[t.Index], _duration);
+                wave.SetTrim(Bar.Start, Bar.End);
+                wave.SeekRequested += pos => Seek(pos);
+                t.Changed += vm => { wave.VolumePercent = vm.Volume; wave.Muted = vm.Muted; wave.Refresh(); };
+                _waves.Add(wave);
+                WavePanel.Children.Add(wave);
+
+                WaveNames.Children.Add(new TextBlock
+                {
+                    Text = t.Name, Height = 24, Margin = new Thickness(0, 0, 0, 4), FontSize = 11.5,
+                    TextAlignment = TextAlignment.Right, TextTrimming = TextTrimming.CharacterEllipsis,
+                    Padding = new Thickness(0, 4, 0, 0), Foreground = t.ColorBrush,
+                });
+            }
+            WaveLine.Visibility = _waves.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Tonwellen: " + ex.Message);
+        }
+    }
+
+    private void UpdateWaveTrim()
+    {
+        foreach (var w in _waves) w.SetTrim(Bar.Start, Bar.End);
+    }
+
+    private void UpdateWaveLine(double pos)
+    {
+        if (_waves.Count == 0) return;
+        Canvas.SetLeft(WaveLine, _waves[0].ToX(pos) - 1);
+        WaveLine.Height = WavePanel.ActualHeight;
     }
 
     // ================= Effekte =================
@@ -503,10 +569,10 @@ public partial class EditorWindow : Window
         {
             if (mode == ExportMode.AudioOnly)
             {
-                MessageBox.Show("Alle Spuren sind stumm, da gibt es keinen Ton zum Exportieren.", "Export");
+                Dialog.Show("Alle Spuren sind stumm, da gibt es keinen Ton zum Exportieren.", "Export");
                 return;
             }
-            if (MessageBox.Show("Alle Spuren sind stumm. Ohne Ton exportieren?", "Export", MessageBoxButton.YesNo,
+            if (Dialog.Show("Alle Spuren sind stumm. Ohne Ton exportieren?", "Export", MessageBoxButton.YesNo,
                     MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
         }
@@ -568,7 +634,7 @@ public partial class EditorWindow : Window
         {
             Log.Write("Export: " + ex);
             ExportStatus.Text = "Export fehlgeschlagen";
-            MessageBox.Show(ex.Message, "Export fehlgeschlagen", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Dialog.Show(ex.Message, "Export fehlgeschlagen", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {

@@ -15,8 +15,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        WindowStyling.Apply(this);
         App.Ctl.PropertyChanged += (_, _) => Dispatcher.BeginInvoke(UpdateStatus);
         App.Ctl.SettingsChanged += () => Dispatcher.BeginInvoke(UpdateProfile);
+        VersionLabel.Text = "Version " + GitHubUpdater.CurrentVersion;
         UpdateStatus();
         UpdateProfile();
         ShowView("library");
@@ -73,6 +75,17 @@ public partial class MainWindow : Window
             AvatarInitial.Text = string.IsNullOrWhiteSpace(p.Name) ? "?" : p.Name.Trim()[..1].ToUpper();
             AvatarInitial.Visibility = Visibility.Visible;
         }
+    }
+
+    private void Profile_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        foreach (var rb in FindNav()) if (rb.Tag as string == "profile") rb.IsChecked = true;
+    }
+
+    private IEnumerable<RadioButton> FindNav()
+    {
+        if (NavLibrary.Parent is Panel p) return p.Children.OfType<RadioButton>();
+        return Enumerable.Empty<RadioButton>();
     }
 
     private async void SaveClip_Click(object sender, RoutedEventArgs e) => await App.Ctl.SaveClipAsync();

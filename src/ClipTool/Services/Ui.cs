@@ -52,6 +52,13 @@ public static class UiHelpers
         return withTenths ? $"{main}.{t.Milliseconds / 100}" : main;
     }
 
+    public static string FormatSize(long bytes)
+    {
+        if (bytes >= 1_000_000_000) return (bytes / 1_000_000_000.0).ToString("0.0") + " GB";
+        if (bytes >= 1_000_000) return (bytes / 1_000_000.0).ToString("0") + " MB";
+        return Math.Max(1, bytes / 1000).ToString() + " KB";
+    }
+
     public static string FormatDate(DateTime d)
     {
         if (d.Date == DateTime.Today) return $"Heute, {d:HH:mm}";

@@ -25,6 +25,8 @@ public class AppSettings
     // ---------- Spuren ----------
     /// <summary>Namen der Tonspuren 1–6, so wie du sie in OBS zugeteilt hast.</summary>
     public List<string> TrackNames { get; set; } = new() { "Mix (alles)", "Spiel", "Discord", "Spotify", "Mikrofon", "Spur 6" };
+    /// <summary>Spurnamen beim Verbinden automatisch aus OBS holen.</summary>
+    public bool AutoTrackNamesFromObs { get; set; } = true;
     /// <summary>Spur 1 ist der Gesamtmix → im Editor standardmässig stumm, sonst wäre alles doppelt.</summary>
     public bool FirstTrackIsMix { get; set; } = true;
 
