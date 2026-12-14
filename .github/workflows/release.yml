@@ -1,5 +1,6 @@
-# Baut ClipTool bei jedem Push auf main.
+# Baut ClipTool bei jedem Push auf main (also auch nach dem Merge eines PRs).
 # Wenn die Version in src/ClipTool/ClipTool.csproj neu ist, wird automatisch ein Release mit ZIP erstellt.
+# Pull Requests werden separat von pr-check.yml geprüft, ohne Release.
 name: Build und Release
 
 on:
@@ -10,8 +11,13 @@ on:
 permissions:
   contents: write
 
+# Nie zwei Releases gleichzeitig bauen
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  build:
+  release:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
