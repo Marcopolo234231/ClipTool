@@ -1,0 +1,182 @@
+<UserControl x:Class="ClipTool.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,8">
+            <TextBlock Text="Einstellungen" Style="{StaticResource H1}"/>
+            <TextBlock Text="Wird als settings.json gespeichert, nur auf diesem PC." Style="{StaticResource SubText}" Margin="0,4,0,0"/>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel MaxWidth="820" HorizontalAlignment="Left" Margin="0,0,16,0">
+
+                <!-- ===== OBS ===== -->
+                <TextBlock Text="OBS" Style="{StaticResource H2}"/>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Pfad zu obs64.exe (leer = automatisch suchen)" Style="{StaticResource SubText}"/>
+                        <DockPanel Margin="0,6,0,0">
+                            <Button DockPanel.Dock="Right" Content="Suchen …" Margin="8,0,0,0" Click="BrowseObs_Click"/>
+                            <TextBox x:Name="ObsPathBox"/>
+                        </DockPanel>
+                        <TextBlock x:Name="ObsFoundText" Style="{StaticResource SubText}" Margin="0,4,0,8"/>
+
+                        <CheckBox x:Name="StartObsCheck" Content="OBS automatisch öffnen, wenn ClipTool startet"/>
+                        <CheckBox x:Name="StartReplayCheck" Content="Replay-Puffer automatisch starten"/>
+                        <CheckBox x:Name="StopReplayCheck" Content="Replay-Puffer stoppen, wenn ClipTool beendet wird"/>
+
+                        <Grid Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="120"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="WebSocket-Port" Style="{StaticResource SubText}"/>
+                                <TextBox x:Name="PortBox" Margin="0,6,0,0"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="WebSocket-Passwort" Style="{StaticResource SubText}"/>
+                                <PasswordBox x:Name="PasswordBox" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Content="Verbindung testen" Click="TestConnection_Click"/>
+                            <TextBlock x:Name="ConnectionText" Style="{StaticResource SubText}" FontSize="13" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="560"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,10,0,0"
+                                   Text="So findest du Port und Passwort: In OBS → Werkzeuge → WebSocket-Servereinstellungen. Dort „WebSocket-Server aktivieren“ anhaken, dann „Verbindungsinfo anzeigen“. Der Server ist nur auf deinem PC erreichbar."/>
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== Ordner ===== -->
+                <TextBlock Text="Ordner" Style="{StaticResource H2}"/>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Clip-Ordner (leer = Aufnahmeordner aus OBS)" Style="{StaticResource SubText}"/>
+                        <DockPanel Margin="0,6,0,0">
+                            <Button DockPanel.Dock="Right" Content="Wählen …" Margin="8,0,0,0" Click="BrowseClipFolder_Click"/>
+                            <TextBox x:Name="ClipFolderBox"/>
+                        </DockPanel>
+                        <TextBlock x:Name="ClipFolderInfo" Style="{StaticResource SubText}" Margin="0,4,0,10"/>
+
+                        <TextBlock Text="Export-Ordner (leer = Unterordner „Exportiert“ im Clip-Ordner)" Style="{StaticResource SubText}"/>
+                        <DockPanel Margin="0,6,0,10">
+                            <Button DockPanel.Dock="Right" Content="Wählen …" Margin="8,0,0,0" Click="BrowseExportFolder_Click"/>
+                            <TextBox x:Name="ExportFolderBox"/>
+                        </DockPanel>
+
+                        <TextBlock Text="FFmpeg-Ordner mit ffmpeg.exe und ffprobe.exe (leer = automatisch suchen)" Style="{StaticResource SubText}"/>
+                        <DockPanel Margin="0,6,0,0">
+                            <Button DockPanel.Dock="Right" Content="Wählen …" Margin="8,0,0,0" Click="BrowseFfmpeg_Click"/>
+                            <TextBox x:Name="FfmpegBox"/>
+                        </DockPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <TextBlock x:Name="FfmpegInfo" Style="{StaticResource SubText}" VerticalAlignment="Center"/>
+                            <Button x:Name="InstallFfmpegButton" Content="FFmpeg installieren" Padding="8,3" FontSize="12" Margin="10,0,0,0" Click="InstallFfmpeg_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== Spuren ===== -->
+                <TextBlock Text="Tonspuren" Style="{StaticResource H2}"/>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap"
+                                   Text="Gib den Spuren die Namen, so wie du sie in OBS bei „Erweiterte Audioeigenschaften“ zugeteilt hast. Die Namen siehst du im Editor und in exportierten Dateien."/>
+                        <UniformGrid x:Name="TrackGrid" Columns="3" Margin="-4,8,-4,0"/>
+                        <CheckBox x:Name="FirstIsMixCheck" Margin="0,10,0,0"
+                                  Content="Spur 1 ist der Gesamtmix (im Editor stumm, damit nichts doppelt ist)"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== Nach dem Clippen ===== -->
+                <TextBlock Text="Nach dem Clippen" Style="{StaticResource H2}"/>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <CheckBox x:Name="OverlayCheck" Content="Popup „Clip gespeichert“ oben links anzeigen"/>
+                        <StackPanel Orientation="Horizontal" Margin="24,4,0,4">
+                            <TextBlock Text="Anzeigedauer" Style="{StaticResource SubText}" FontSize="13" VerticalAlignment="Center"/>
+                            <TextBox x:Name="OverlaySecondsBox" Width="60" Margin="10,0,6,0"/>
+                            <TextBlock Text="Sekunden" Style="{StaticResource SubText}" FontSize="13" VerticalAlignment="Center"/>
+                            <Button Content="Popup testen" Margin="20,0,0,0" Click="TestOverlay_Click"/>
+                        </StackPanel>
+                        <CheckBox x:Name="SoundCheck" Content="Kurzen Ton abspielen („Pling“)"/>
+                        <CheckBox x:Name="OpenEditorCheck" Content="Editor automatisch öffnen (im Hintergrund, klaut dem Spiel nicht den Fokus)"/>
+                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,10,0,0"
+                                   Text="Das Popup ist für Aufnahmen unsichtbar, taucht also nicht im nächsten Clip auf. Über Spielen im echten (exklusiven) Vollbild kann Windows keine Fenster zeigen. Stell das Spiel dafür auf „Randloses Fenster“ bzw. „Borderless“. Den Pling hört man nur dann in Clips, wenn in OBS noch „Desktop-Audio“ aktiv ist."/>
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== Screenshot & Discord ===== -->
+                <TextBlock Text="Screenshot und Discord" Style="{StaticResource H2}"/>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Tastenkombination für Screenshots (ins Feld klicken und Taste drücken, Entf = aus)" Style="{StaticResource SubText}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <TextBox x:Name="ScreenshotHotkeyBox" Width="200" IsReadOnly="True" PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                     GotKeyboardFocus="HotkeyBox_GotFocus" LostKeyboardFocus="HotkeyBox_LostFocus"
+                                     ToolTip="Klick rein und drück die Taste(n), z.B. F9 oder Strg+Shift+S"/>
+                            <Button Content="Screenshot testen" Margin="10,0,0,0" Click="TestScreenshot_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="HotkeyInfo" Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,2,0,12"
+                                   Text="Screenshots macht OBS von der aktuellen Szene. Sie landen im Unterordner „Screenshots“ im Clip-Ordner."/>
+
+                        <TextBlock Text="Discord-Upload-Limit" Style="{StaticResource SubText}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <TextBox x:Name="DiscordMbBox" Width="70"/>
+                            <TextBlock Text="MB  (ohne Nitro aktuell 10 MB, mit Nitro mehr)" Style="{StaticResource SubText}" FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== Windows ===== -->
+                <TextBlock Text="Windows" Style="{StaticResource H2}"/>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <CheckBox x:Name="AutostartCheck" Content="Mit Windows starten"/>
+                        <CheckBox x:Name="StartMinimizedCheck" Content="Beim Start nur im Tray (ohne Fenster)"/>
+                        <CheckBox x:Name="GitHubUpdateCheck" Content="Beim Start auf GitHub nach einer neuen Version suchen"/>
+                        <StackPanel Orientation="Horizontal" Margin="24,4,0,8">
+                            <Button Content="Jetzt nach Updates suchen" Click="CheckUpdates_Click"/>
+                            <TextBlock x:Name="VersionText" Style="{StaticResource SubText}" FontSize="13" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <CheckBox x:Name="AutoUpdateCheck" Content="Beim Start neu bauen, wenn der Projektordner neuer ist (nur wenn du selbst aus dem Code baust)"/>
+                        <TextBlock x:Name="UpdateInfo" Style="{StaticResource SubText}" Margin="24,0,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== Spielerkennung ===== -->
+                <TextBlock Text="Spielerkennung" Style="{StaticResource H2}"/>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock x:Name="CurrentGameText" Style="{StaticResource SubText}" FontSize="13"/>
+                        <TextBlock Text="Zählt immer als Spiel (exe-Namen, mit Komma getrennt)" Style="{StaticResource SubText}" Margin="0,12,0,0"/>
+                        <TextBox x:Name="AlwaysBox" Margin="0,6,0,0"/>
+                        <TextBlock Text="Zählt nie als Spiel" Style="{StaticResource SubText}" Margin="0,10,0,0"/>
+                        <TextBox x:Name="NeverBox" Margin="0,6,0,0"/>
+                        <TextBlock Text="Eigene Namen (eine Zeile pro Spiel: exe = Name, z.B. javaw.exe = Minecraft)" Style="{StaticResource SubText}" Margin="0,10,0,0"/>
+                        <TextBox x:Name="NamesBox" Margin="0,6,0,0" AcceptsReturn="True" Height="90" VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+                    </StackPanel>
+                </Border>
+                <Border Height="20"/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Speichern -->
+        <Border Grid.Row="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Speichern" Style="{StaticResource AccentButton}" Click="Save_Click" Padding="22,8"/>
+                <Button Content="Zurücksetzen" Margin="8,0,0,0" Click="Revert_Click" ToolTip="Ungespeicherte Änderungen verwerfen"/>
+                <TextBlock x:Name="SaveText" Style="{StaticResource SubText}" FontSize="13" Margin="14,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

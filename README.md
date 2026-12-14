@@ -1,0 +1,63 @@
+# ClipTool
+
+Ein Clip-Programm für Windows im Stil von Medal. **OBS** nimmt im Hintergrund auf (Replay-Puffer mit getrennten Tonspuren pro App), und **ClipTool** macht den Rest: OBS starten, Popup „Clip gespeichert“, Bibliothek, Editor mit Lautstärke pro Spur, Export und ein Recap, wie lange du was gespielt hast.
+
+Alles bleibt auf deinem PC. Es gibt kein Konto und keine Cloud. Die einzige Verbindung ins Internet ist die Update-Suche. Dabei wird nur auf GitHub nachgeschaut, ob es eine neue Version gibt, und die kann man in den Einstellungen auch ausschalten.
+
+> Gebaut mit Hilfe von KI (Claude). Wenn etwas nicht geht, mach gerne ein Issue auf.
+
+## Installieren
+
+1. Unter [Releases](../../releases/latest) die Datei `ClipTool-vX.Y.Z-win-x64.zip` herunterladen.
+2. In einen Ordner entpacken, z.B. `Dokumente\ClipTool`, aber nicht in „Programme“, weil sich ClipTool beim Update selbst ersetzt.
+3. `ClipTool.exe` starten. Falls Windows SmartScreen meckert: „Weitere Informationen“ → „Trotzdem ausführen“. Das kommt, weil die App nicht kostenpflichtig signiert ist.
+
+.NET musst du nicht installieren, das ist schon im ZIP drin.
+
+**Was du sonst noch brauchst:**
+
+- **Windows 10 (ab Version 2004) oder Windows 11**
+- **OBS Studio ab Version 28**: https://obsproject.com
+- **FFmpeg** (für Vorschaubilder, Editor und Export): ClipTool fragt beim ersten Start, ob es FFmpeg installieren soll. Oder selbst in der Eingabeaufforderung: `winget install Gyan.FFmpeg`
+
+## OBS einrichten
+
+1. **WebSocket einschalten:** OBS → Werkzeuge → WebSocket-Servereinstellungen → „WebSocket-Server aktivieren“ anhaken. Bei „Verbindungsinfo anzeigen“ siehst du Port und Passwort. Die trägst du in ClipTool unter Einstellungen → OBS ein und drückst auf „Verbindung testen“.
+2. **Desktop-Audio ausschalten:** Einstellungen → Audio → Desktop-Audio auf „Deaktiviert“, sonst ist der Ton doppelt.
+3. **Ton pro App:** Unter Quellen auf + klicken und für jede App eine „Application Audio Capture (BETA)“ anlegen (Spiel, Discord, Spotify …). Fürs Spiel geht auch eine „Spielaufnahme“ mit „Audio aufnehmen“ angehakt, dann wird das Spiel automatisch erkannt.
+4. **Spuren zuteilen:** Im Audiomixer auf das Zahnrad → „Erweiterte Audioeigenschaften“. Spur 1 bei allen Quellen anhaken (das ist der Gesamtmix), und dazu jede Quelle auf ihre eigene Spur legen, z.B. Spiel = 2, Discord = 3, Spotify = 4, Mikrofon = 5.
+5. **Ausgabe:** Einstellungen → Ausgabe → Ausgabemodus „Erweitert“. Im Tab „Aufnahme“ die Spuren 1–5 anhaken, als Format MP4 oder Hybrid-MP4 wählen und als Encoder den deiner Grafikkarte nehmen (NVENC, AMD HW oder QuickSync, am besten H.264).
+6. **Replay-Puffer:** Im Tab „Wiederholungspuffer“ aktivieren und die Länge einstellen, z.B. 60 Sekunden.
+7. **Hotkey:** Einstellungen → Hotkeys → „Wiederholung speichern“, z.B. F8.
+8. In ClipTool unter Einstellungen → Tonspuren die Namen der Spuren eintragen.
+
+Danach öffnet ClipTool OBS automatisch im Hintergrund und startet den Replay-Puffer. Im Spiel F8 drücken, und schon ist der Clip gespeichert.
+
+## Was ClipTool kann
+
+- **Hintergrund:** Läuft im Tray (unten rechts). Das X versteckt nur das Fenster, Beenden geht per Rechtsklick auf das Symbol. Optional startet es mit Windows.
+- **Popup:** Wenn du einen Clip speicherst, erscheint oben links „Clip gespeichert“ mit dem Spielnamen. Das Popup ist für Aufnahmen unsichtbar, landet also nicht im nächsten Clip. Bei Spielen im exklusiven Vollbild kann Windows keine Popups zeigen, darum dort „Randlos“ einstellen.
+- **Bibliothek:** Clips mit Vorschaubild, Spiel, Datum, Länge und Anzahl Spuren. Filter nach Spiel, Sammlung oder Favoriten. Rechtsklick: Bearbeiten, Umbenennen, Favorit, Sammlungen, Für Discord kopieren, In den Papierkorb.
+- **Editor:** Zuschneiden, Lautstärke pro Spur mit Regler (0–400 %) und %-Feld ohne Obergrenze, Stumm-Knopf. Dazu Effekte: Hochformat 9:16 für TikTok/Shorts, Zeitlupe für einen Teil, Text auf dem Video.
+- **Export:** MP4 mit gemischtem Ton (zum Teilen), MP4 mit getrennten Spuren (für Premiere/DaVinci), nur Ton als MP3, und „Für Discord“ (wird so klein gerechnet, dass es unters Upload-Limit passt, und landet direkt in der Zwischenablage → in Discord Strg+V).
+- **Screenshots:** Per Hotkey (Standard F9), OBS speichert ein Bild der aktuellen Szene.
+- **Recap:** Wie lange du welches Spiel gespielt hast und wie viele Clips du gemacht hast.
+- **Profil:** Name, Profilbild und Akzentfarbe, nur lokal.
+
+## Wo die Daten liegen
+
+- Einstellungen, Profil, Statistik und Clip-Infos: `%AppData%\ClipTool`
+- Vorschaubilder und Zwischendateien: `%LocalAppData%\ClipTool\cache`
+- Fehler-Log: `%AppData%\ClipTool\log.txt`
+
+Deine Clips bleiben, wo OBS sie speichert. Exporte landen im Unterordner `Exportiert`, Screenshots in `Screenshots`.
+
+## Selbst bauen
+
+Du brauchst das [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (`winget install Microsoft.DotNet.SDK.8`). Danach im Projektordner einen Doppelklick auf `ClipTool bauen und starten.bat` machen, und die App landet im Ordner `App`.
+
+Neue Versionen werden automatisch gebaut: Wenn sich auf `main` die `<Version>` in `src/ClipTool/ClipTool.csproj` ändert, erstellt GitHub Actions ein neues Release, und die Apps finden es beim nächsten Start.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE). Mach damit, was du willst.

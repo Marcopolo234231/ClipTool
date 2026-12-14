@@ -1,0 +1,246 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using ClipTool.Core;
+using ClipTool.Services;
+using Microsoft.Win32;
+
+namespace ClipTool.Views;
+
+public partial class SettingsView : UserControl
+{
+    private readonly List<TextBox> _trackBoxes = new();
+    private readonly DispatcherTimer _liveTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+
+    public SettingsView()
+    {
+        InitializeComponent();
+
+        for (int i = 0; i < 6; i++)
+        {
+            var panel = new StackPanel { Margin = new Thickness(4, 4, 4, 4) };
+            panel.Children.Add(new TextBlock { Text = $"Spur {i + 1}", Style = (Style)FindResource("SubText") });
+            var tb = new TextBox { Margin = new Thickness(0, 4, 0, 0) };
+            _trackBoxes.Add(tb);
+            panel.Children.Add(tb);
+            TrackGrid.Children.Add(panel);
+        }
+
+        _liveTimer.Tick += (_, _) => UpdateLiveInfo();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) { UpdateLiveInfo(); _liveTimer.Start(); }
+            else _liveTimer.Stop();
+        };
+        LoadFrom(App.Ctl.Settings);
+    }
+
+    private void LoadFrom(AppSettings s)
+    {
+        ObsPathBox.Text = s.ObsPath;
+        StartObsCheck.IsChecked = s.StartObsOnLaunch;
+        StartReplayCheck.IsChecked = s.StartReplayBufferOnLaunch;
+        StopReplayCheck.IsChecked = s.StopReplayBufferOnExit;
+        PortBox.Text = s.WebSocketPort.ToString();
+        PasswordBox.Password = s.WebSocketPassword;
+
+        ClipFolderBox.Text = s.ClipFolder;
+        ExportFolderBox.Text = s.ExportFolder;
+        FfmpegBox.Text = s.FfmpegFolder;
+
+        for (int i = 0; i < 6; i++) _trackBoxes[i].Text = s.GetTrackName(i);
+        FirstIsMixCheck.IsChecked = s.FirstTrackIsMix;
+
+        OverlayCheck.IsChecked = s.ShowOverlay;
+        SoundCheck.IsChecked = s.PlaySoundOnSave;
+        OpenEditorCheck.IsChecked = s.OpenEditorAfterClip;
+        ScreenshotHotkeyBox.Text = s.ScreenshotHotkey;
+        DiscordMbBox.Text = s.DiscordLimitMB.ToString("0.#", CultureInfo.InvariantCulture);
+        OverlaySecondsBox.Text = s.OverlaySeconds.ToString("0.#", CultureInfo.InvariantCulture);
+
+        AutostartCheck.IsChecked = s.StartWithWindows;
+        StartMinimizedCheck.IsChecked = s.StartMinimized;
+        AutoUpdateCheck.IsChecked = s.AutoUpdateFromSource;
+        GitHubUpdateCheck.IsChecked = s.CheckForUpdates;
+        VersionText.Text = $"Version {GitHubUpdater.CurrentVersion} · {GitHubUpdater.RepoUrl}";
+        UpdateInfo.Text = Updater.SourceRoot is { } root ? "Projektordner: " + root : "";
+
+        AlwaysBox.Text = string.Join(", ", s.AlwaysGames);
+        NeverBox.Text = string.Join(", ", s.NeverGames);
+        NamesBox.Text = string.Join(Environment.NewLine, s.GameNames.Select(kv => $"{kv.Key} = {kv.Value}"));
+
+        SaveText.Text = "";
+        UpdateLiveInfo();
+    }
+
+    /// <summary>Liest alle Felder in ein neues Einstellungs-Objekt. Profil bleibt wie es ist.</summary>
+    private AppSettings ReadForm()
+    {
+        var old = App.Ctl.Settings;
+        // Kopie vom alten Objekt, damit nichts verloren geht, was hier nicht angezeigt wird
+        var s = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(old, JsonStore.Options), JsonStore.Options)!;
+        s.GameNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        s.ObsPath = ObsPathBox.Text.Trim().Trim('"');
+        s.StartObsOnLaunch = StartObsCheck.IsChecked == true;
+        s.StartReplayBufferOnLaunch = StartReplayCheck.IsChecked == true;
+        s.StopReplayBufferOnExit = StopReplayCheck.IsChecked == true;
+        s.WebSocketPort = int.TryParse(PortBox.Text.Trim(), out var port) && port is > 0 and < 65536 ? port : 4455;
+        s.WebSocketPassword = PasswordBox.Password;
+
+        s.ClipFolder = ClipFolderBox.Text.Trim().Trim('"');
+        s.ExportFolder = ExportFolderBox.Text.Trim().Trim('"');
+        s.FfmpegFolder = FfmpegBox.Text.Trim().Trim('"');
+
+        s.TrackNames = _trackBoxes.Select((tb, i) => string.IsNullOrWhiteSpace(tb.Text) ? $"Spur {i + 1}" : tb.Text.Trim()).ToList();
+        s.FirstTrackIsMix = FirstIsMixCheck.IsChecked == true;
+
+        s.ShowOverlay = OverlayCheck.IsChecked == true;
+        s.PlaySoundOnSave = SoundCheck.IsChecked == true;
+        s.OpenEditorAfterClip = OpenEditorCheck.IsChecked == true;
+        s.ScreenshotHotkey = ScreenshotHotkeyBox.Text.Trim();
+        s.DiscordLimitMB = double.TryParse(DiscordMbBox.Text.Replace(',', '.'), NumberStyles.Float,
+            CultureInfo.InvariantCulture, out var mb) && mb >= 1 ? mb : 10;
+        s.OverlaySeconds = double.TryParse(OverlaySecondsBox.Text.Replace(',', '.'), NumberStyles.Float,
+            CultureInfo.InvariantCulture, out var sec) ? Math.Clamp(sec, 1, 30) : 4;
+
+        s.StartWithWindows = AutostartCheck.IsChecked == true;
+        s.StartMinimized = StartMinimizedCheck.IsChecked == true;
+        s.AutoUpdateFromSource = AutoUpdateCheck.IsChecked == true;
+        s.CheckForUpdates = GitHubUpdateCheck.IsChecked == true;
+
+        s.AlwaysGames = SplitList(AlwaysBox.Text);
+        s.NeverGames = SplitList(NeverBox.Text);
+        foreach (var line in NamesBox.Text.Split('\n'))
+        {
+            var parts = line.Split('=', 2);
+            if (parts.Length == 2 && parts[0].Trim() != "" && parts[1].Trim() != "")
+                s.GameNames[parts[0].Trim()] = parts[1].Trim();
+        }
+        return s;
+    }
+
+    private static List<string> SplitList(string text) => text
+        .Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+        .Select(x => x.Trim())
+        .Where(x => x != "")
+        .Select(x => x.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? x : x + ".exe")
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private void UpdateLiveInfo()
+    {
+        var obs = ObsLauncher.FindObs(ObsPathBox.Text.Trim().Trim('"'));
+        ObsFoundText.Text = obs != null ? "Gefunden: " + obs : "OBS nicht gefunden – bitte Pfad angeben.";
+
+        var ff = new FFmpegService(() => FfmpegBox.Text.Trim().Trim('"'));
+        var ffPath = ff.FindTool("ffmpeg");
+        bool ffOk = ffPath != null && ff.FindTool("ffprobe") != null;
+        FfmpegInfo.Text = ffOk
+            ? "Gefunden: " + Path.GetDirectoryName(ffPath)
+            : "FFmpeg nicht gefunden – ohne geht Vorschau, Editor und Export nicht.";
+        InstallFfmpegButton.Visibility = ffOk ? Visibility.Collapsed : Visibility.Visible;
+
+        ClipFolderInfo.Text = "Aktuell verwendet: " + App.Ctl.ClipFolder;
+
+        HotkeyInfo.Text = App.Ctl.HotkeyStatus != "" ? "⚠ " + App.Ctl.HotkeyStatus
+            : string.IsNullOrWhiteSpace(App.Ctl.Settings.ScreenshotHotkey) ? "Screenshot-Hotkey ist aus."
+            : $"Aktiv: {App.Ctl.Settings.ScreenshotHotkey}";
+
+        CurrentGameText.Text = App.Ctl.CurrentGame != null
+            ? $"Gerade erkannt: {App.Ctl.CurrentGame}"
+            : "Gerade wird kein Spiel erkannt (ClipTool selbst zählt nie als Spiel).";
+    }
+
+    private async void Save_Click(object sender, RoutedEventArgs e)
+    {
+        var old = App.Ctl.Settings;
+        var s = ReadForm();
+        bool reconnect = s.WebSocketPort != old.WebSocketPort || s.WebSocketPassword != old.WebSocketPassword;
+        App.Ctl.SaveSettings(s);
+        SaveText.Text = "Gespeichert ✓";
+        UpdateLiveInfo();
+        if (reconnect) await App.Ctl.ReconnectAsync();
+    }
+
+    private void Revert_Click(object sender, RoutedEventArgs e) => LoadFrom(App.Ctl.Settings);
+
+    private async void TestConnection_Click(object sender, RoutedEventArgs e)
+    {
+        ConnectionText.Text = "Teste …";
+        if (!ObsLauncher.IsRunning())
+        {
+            ConnectionText.Text = "OBS ist nicht offen.";
+            return;
+        }
+        int port = int.TryParse(PortBox.Text.Trim(), out var p) ? p : 4455;
+        using var test = new ObsWebSocketClient();
+        try
+        {
+            await test.ConnectAsync(port, PasswordBox.Password);
+            var version = await test.GetObsVersionAsync();
+            string replay;
+            try { replay = await test.GetReplayBufferActiveAsync() ? "Replay-Puffer läuft" : "Replay-Puffer ist aus"; }
+            catch (ObsException ex) { replay = ex.Message; }
+            ConnectionText.Text = $"✓ Verbunden mit OBS {version}. {replay}. Speichern nicht vergessen.";
+        }
+        catch (Exception ex)
+        {
+            ConnectionText.Text = ex is ObsException
+                ? "✗ " + ex.Message
+                : "✗ Keine Verbindung. Ist der WebSocket-Server in OBS aktiviert und der Port richtig?";
+        }
+    }
+
+    private void HotkeyBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        e.Handled = true;
+        var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+        if (key is System.Windows.Input.Key.Delete or System.Windows.Input.Key.Back or System.Windows.Input.Key.Escape)
+        {
+            ScreenshotHotkeyBox.Text = "";
+            return;
+        }
+        // Nur Shift/Strg/Alt gedrückt → noch warten
+        if (key is System.Windows.Input.Key.LeftCtrl or System.Windows.Input.Key.RightCtrl
+            or System.Windows.Input.Key.LeftShift or System.Windows.Input.Key.RightShift
+            or System.Windows.Input.Key.LeftAlt or System.Windows.Input.Key.RightAlt
+            or System.Windows.Input.Key.LWin or System.Windows.Input.Key.RWin)
+            return;
+        ScreenshotHotkeyBox.Text = HotkeyManager.Format(System.Windows.Input.Keyboard.Modifiers, key);
+        SaveText.Text = "Speichern nicht vergessen.";
+    }
+
+    // Solange man im Feld ist, den alten Hotkey loslassen, sonst kommt die Taste gar nicht im Feld an
+    private void HotkeyBox_GotFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => App.Ctl.SuspendHotkeys();
+    private void HotkeyBox_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => App.Ctl.ApplyHotkeys();
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+        => await ((App)Application.Current).CheckForUpdateAsync(manual: true);
+
+    private void InstallFfmpeg_Click(object sender, RoutedEventArgs e) => App.InstallFfmpeg();
+
+    private async void TestScreenshot_Click(object sender, RoutedEventArgs e) => await App.Ctl.TakeScreenshotAsync();
+
+    private void TestOverlay_Click(object sender, RoutedEventArgs e)
+        => ((App)Application.Current).ShowOverlay("Clip gespeichert", App.Ctl.CurrentGame ?? "Test-Popup");
+
+    private void BrowseObs_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Title = "obs64.exe auswählen", Filter = "OBS|obs64.exe|Programme|*.exe" };
+        if (dlg.ShowDialog() == true) { ObsPathBox.Text = dlg.FileName; UpdateLiveInfo(); }
+    }
+
+    private void BrowseClipFolder_Click(object sender, RoutedEventArgs e) => PickFolder(ClipFolderBox, "Clip-Ordner wählen");
+    private void BrowseExportFolder_Click(object sender, RoutedEventArgs e) => PickFolder(ExportFolderBox, "Export-Ordner wählen");
+    private void BrowseFfmpeg_Click(object sender, RoutedEventArgs e) { PickFolder(FfmpegBox, "Ordner mit ffmpeg.exe wählen"); UpdateLiveInfo(); }
+
+    private static void PickFolder(TextBox target, string title)
+    {
+        var dlg = new OpenFolderDialog { Title = title };
+        if (Directory.Exists(target.Text)) dlg.InitialDirectory = target.Text;
+        if (dlg.ShowDialog() == true) target.Text = dlg.FolderName;
+    }
+}

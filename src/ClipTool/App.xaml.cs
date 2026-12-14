@@ -1,0 +1,248 @@
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
+using ClipTool.Core;
+using ClipTool.Services;
+
+namespace ClipTool;
+
+public partial class App : Application
+{
+    public static AppController Ctl { get; private set; } = null!;
+    public static bool IsExiting { get; private set; }
+
+    private Mutex? _mutex;
+    private EventWaitHandle? _showEvent;
+    private TrayIcon? _tray;
+    private MainWindow? _main;
+    private OverlayWindow? _overlay;
+
+    private const string MutexName = "ClipTool_Marc_SingleInstance";
+    private const string ShowEventName = "ClipTool_Marc_ShowWindow";
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        // Nur einmal starten. Läuft ClipTool schon, wird einfach das offene Fenster gezeigt.
+        _mutex = new Mutex(true, MutexName, out bool firstInstance);
+        if (!firstInstance)
+        {
+            try { EventWaitHandle.OpenExisting(ShowEventName).Set(); } catch { }
+            Shutdown();
+            return;
+        }
+        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        var waiter = new Thread(() =>
+        {
+            while (_showEvent.WaitOne())
+                Dispatcher.BeginInvoke(ShowMainWindow);
+        }) { IsBackground = true };
+        waiter.Start();
+
+        DispatcherUnhandledException += OnUnhandledException;
+
+        // Selbst-Update: wenn der Projektordner neuer ist als die App → neu bauen und neu starten
+        if (AppSettings.Load().AutoUpdateFromSource && Updater.TryStartUpdate(e.Args))
+        {
+            try { _mutex?.ReleaseMutex(); } catch { }
+            _mutex = null;
+            Shutdown();
+            return;
+        }
+
+        bool firstRun = !File.Exists(AppPaths.SettingsFile);
+        Ctl = new AppController();
+        ApplyAccent(Ctl.Settings.Profile.AccentColor);
+
+        // Erster Start auf diesem PC: fragen, ob OBS hier automatisch gestartet werden soll
+        // (z.B. auf dem Laptop nein, auf dem Gaming-PC ja)
+        if (firstRun)
+        {
+            var hasObs = ObsLauncher.FindObs(null) != null;
+            var answer = MessageBox.Show(
+                (hasObs ? "OBS wurde auf diesem PC gefunden.\n\n" : "OBS wurde auf diesem PC nicht gefunden.\n\n") +
+                "Soll ClipTool auf diesem PC OBS automatisch öffnen und den Replay-Puffer starten?\n\n" +
+                "Das kannst du später in den Einstellungen jederzeit ändern.",
+                "ClipTool – Willkommen", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                hasObs ? MessageBoxResult.Yes : MessageBoxResult.No);
+            bool yes = answer == MessageBoxResult.Yes;
+            Ctl.Settings.StartObsOnLaunch = yes;
+            Ctl.Settings.StartReplayBufferOnLaunch = yes;
+            Ctl.Settings.Save();
+        }
+
+        _tray = new TrayIcon(this);
+        Ctl.PropertyChanged += (_, _) =>
+            _tray?.SetStatus(Ctl.ReplayActive ? "Replay läuft" : Ctl.ObsStatus);
+
+        bool minimized = e.Args.Contains("--minimized") || Ctl.Settings.StartMinimized;
+        _main = new MainWindow();
+        if (!minimized) _main.Show();
+        else _tray.ShowInfo("ClipTool läuft", "ClipTool läuft im Hintergrund. Doppelklick auf das Symbol zum Öffnen.");
+
+        if (e.Args.Contains("--updated"))
+            _tray.ShowInfo("ClipTool aktualisiert", $"Du hast jetzt Version {GitHubUpdater.CurrentVersion}.");
+
+        // Nach dem Start in Ruhe: FFmpeg prüfen und nach Updates suchen
+        _ = StartupChecksAsync();
+
+        if (e.Args.Contains("--update-failed"))
+            MessageBox.Show("Das Update konnte nicht gebaut werden, darum läuft noch die alte Version.\n\n" +
+                            "Schick Claude den Fehlertext aus dem schwarzen Fenster. Beim nächsten Start wird es wieder versucht.",
+                "ClipTool – Update", MessageBoxButton.OK, MessageBoxImage.Warning);
+
+        _ = Ctl.StartAsync();
+    }
+
+    private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        Log.Write("Unerwarteter Fehler: " + e.Exception);
+        MessageBox.Show(e.Exception.Message + "\n\nDetails stehen in:\n" + AppPaths.LogFile,
+            "ClipTool – Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+        e.Handled = true;
+    }
+
+    public void ShowMainWindow()
+    {
+        _main ??= new MainWindow();
+        _main.Show();
+        if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal;
+        _main.Activate();
+    }
+
+    public void ShowOverlay(string title, string subtitle)
+    {
+        if (!Ctl.Settings.ShowOverlay) return;
+        _overlay ??= new OverlayWindow();
+        _overlay.ShowMessage(title, subtitle, Ctl.Settings.OverlaySeconds);
+    }
+
+    public void ShowTrayInfo(string title, string text) => _tray?.ShowInfo(title, text);
+
+    private async Task StartupChecksAsync()
+    {
+        try
+        {
+            await Task.Delay(1500);
+            AskInstallFfmpegOnce();
+            await Task.Delay(1500);
+            if (Ctl.Settings.CheckForUpdates) await CheckForUpdateAsync(manual: false);
+        }
+        catch (Exception ex) { Log.Write("Start-Prüfung: " + ex.Message); }
+    }
+
+    // ================= FFmpeg =================
+
+    private void AskInstallFfmpegOnce()
+    {
+        if (Ctl.FFmpeg.IsAvailable || Ctl.Settings.FfmpegPromptShown) return;
+        Ctl.Settings.FfmpegPromptShown = true;
+        Ctl.Settings.Save();
+        var r = MessageBox.Show(
+            "FFmpeg fehlt noch. Ohne FFmpeg gibt es keine Vorschaubilder und der Editor und der Export gehen nicht.\n\n" +
+            "Soll ClipTool FFmpeg jetzt mit winget installieren? Es geht ein schwarzes Fenster auf, " +
+            "dort musst du eventuell noch mit J bestätigen.\n\n(Geht später auch in den Einstellungen unter „Ordner“.)",
+            "ClipTool – FFmpeg", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (r == MessageBoxResult.Yes) InstallFfmpeg();
+    }
+
+    public static void InstallFfmpeg()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe",
+                "/c title FFmpeg installieren & winget install -e --id Gyan.FFmpeg & echo. & " +
+                "echo Fertig. Falls ClipTool FFmpeg noch nicht findet: ClipTool einmal beenden und neu starten. & pause")
+            { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("winget konnte nicht gestartet werden: " + ex.Message +
+                            "\n\nDu kannst FFmpeg auch selbst von https://www.gyan.dev/ffmpeg/builds/ holen.", "FFmpeg");
+        }
+    }
+
+    // ================= Updates von GitHub =================
+
+    private bool _checkingUpdate;
+
+    public async Task CheckForUpdateAsync(bool manual)
+    {
+        if (_checkingUpdate) return;
+        _checkingUpdate = true;
+        try
+        {
+            var current = GitHubUpdater.CurrentVersion;
+            var rel = await GitHubUpdater.GetLatestAsync();
+            if (rel == null || rel.Version <= current)
+            {
+                if (manual) MessageBox.Show($"Du hast schon die neueste Version ({current}).", "ClipTool – Updates");
+                return;
+            }
+            if (!manual && Ctl.Settings.SkippedVersion == rel.Version.ToString()) return;
+
+            var notes = rel.Notes.Trim();
+            if (notes.Length > 700) notes = notes[..700] + " …";
+            var r = MessageBox.Show(
+                $"ClipTool {rel.Version} ist da (du hast {current}).\n\n{notes}\n\n" +
+                "Ja = jetzt updaten (ClipTool startet danach neu)\nNein = diese Version überspringen\nAbbrechen = später erinnern",
+                "ClipTool – Update", MessageBoxButton.YesNoCancel, MessageBoxImage.Information);
+
+            if (r == MessageBoxResult.No)
+            {
+                Ctl.Settings.SkippedVersion = rel.Version.ToString();
+                Ctl.Settings.Save();
+                return;
+            }
+            if (r != MessageBoxResult.Yes) return;
+
+            ShowTrayInfo("Update wird geladen", $"ClipTool {rel.Version} wird heruntergeladen …");
+            await GitHubUpdater.DownloadAndInstallAsync(rel, null);
+            ExitApp();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Update-Suche: " + ex.Message);
+            if (manual) MessageBox.Show("Konnte nicht nach Updates suchen:\n" + ex.Message, "ClipTool – Updates",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { _checkingUpdate = false; }
+    }
+
+    /// <summary>Öffnet den Editor für eine Datei. activate=false: im Hintergrund, ohne dem Spiel den Fokus zu klauen.</summary>
+    public void OpenEditor(string path, bool activate = true)
+    {
+        if (!File.Exists(path)) return;
+        var info = Ctl.Library.CreateInfo(path);
+        var editor = new EditorWindow(info) { ShowActivated = activate };
+        if (activate && _main is { IsVisible: true }) editor.Owner = _main;
+        editor.Show();
+    }
+
+    public void ExitApp()
+    {
+        IsExiting = true;
+        Ctl.Shutdown();
+        _tray?.Dispose();
+        _tray = null;
+        foreach (var w in Windows.Cast<Window>().ToList()) w.Close();
+        Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _tray?.Dispose();
+        try { _mutex?.ReleaseMutex(); } catch { }
+        base.OnExit(e);
+    }
+
+    /// <summary>Setzt die Akzentfarbe für die ganze App (aus dem Profil).</summary>
+    public static void ApplyAccent(string hex)
+    {
+        var c = UiHelpers.ParseColor(hex, Color.FromRgb(0x7C, 0x5C, 0xFF));
+        var brush = new SolidColorBrush(c);
+        brush.Freeze();
+        Current.Resources["AccentBrush"] = brush;
+    }
+}

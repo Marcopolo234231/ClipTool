@@ -1,0 +1,97 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using ClipTool.Services;
+using ClipTool.Views;
+
+namespace ClipTool;
+
+public partial class MainWindow : Window
+{
+    private readonly Dictionary<string, UserControl> _views = new();
+    private bool _hintShown;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        App.Ctl.PropertyChanged += (_, _) => Dispatcher.BeginInvoke(UpdateStatus);
+        App.Ctl.SettingsChanged += () => Dispatcher.BeginInvoke(UpdateProfile);
+        UpdateStatus();
+        UpdateProfile();
+        ShowView("library");
+    }
+
+    private void Nav_Checked(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton rb && rb.Tag is string key && Host != null)
+            ShowView(key);
+    }
+
+    public void ShowView(string key)
+    {
+        if (!_views.TryGetValue(key, out var view))
+        {
+            view = key switch
+            {
+                "recap" => new RecapView(),
+                "profile" => new ProfileView(),
+                "settings" => new SettingsView(),
+                _ => new LibraryView(),
+            };
+            _views[key] = view;
+        }
+        Host.Content = view;
+    }
+
+    private void UpdateStatus()
+    {
+        var c = App.Ctl;
+        ObsDot.Fill = (Brush)FindResource(c.ObsConnected ? "SuccessBrush" : "DangerBrush");
+        ObsText.Text = c.ObsStatus;
+        ReplayDot.Fill = (Brush)FindResource(c.ReplayActive ? "SuccessBrush" : "SubTextBrush");
+        ReplayText.Text = c.ReplayActive ? "Replay-Puffer läuft" : "Replay-Puffer aus";
+        GameText.Text = c.CurrentGame != null ? "Erkannt: " + c.CurrentGame : "Kein Spiel erkannt";
+        ReplayButton.Content = c.ReplayActive ? "Replay-Puffer stoppen" : "Replay-Puffer starten";
+        ReplayButton.IsEnabled = c.ObsConnected;
+        SaveClipButton.IsEnabled = c.ObsConnected && c.ReplayActive;
+    }
+
+    private void UpdateProfile()
+    {
+        var p = App.Ctl.Settings.Profile;
+        ProfileName.Text = string.IsNullOrWhiteSpace(p.Name) ? "Profil" : p.Name;
+        var img = UiHelpers.LoadImage(p.AvatarPath, 96);
+        if (img != null)
+        {
+            AvatarCircle.Fill = new ImageBrush(img) { Stretch = Stretch.UniformToFill };
+            AvatarInitial.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            AvatarCircle.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "AccentBrush");
+            AvatarInitial.Text = string.IsNullOrWhiteSpace(p.Name) ? "?" : p.Name.Trim()[..1].ToUpper();
+            AvatarInitial.Visibility = Visibility.Visible;
+        }
+    }
+
+    private async void SaveClip_Click(object sender, RoutedEventArgs e) => await App.Ctl.SaveClipAsync();
+    private async void ToggleReplay_Click(object sender, RoutedEventArgs e) => await App.Ctl.ToggleReplayAsync();
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        // X schliesst nicht, sondern versteckt nur → läuft im Tray weiter
+        if (!App.IsExiting)
+        {
+            e.Cancel = true;
+            Hide();
+            if (!_hintShown)
+            {
+                _hintShown = true;
+                ((App)Application.Current).ShowTrayInfo("ClipTool läuft weiter",
+                    "Zum Beenden: Rechtsklick auf das Symbol unten rechts → Beenden.");
+            }
+        }
+        base.OnClosing(e);
+    }
+}

@@ -1,0 +1,102 @@
+namespace ClipTool.Core;
+
+/// <summary>
+/// Alle Einstellungen. Werden als settings.json in %AppData%\ClipTool gespeichert.
+/// </summary>
+public class AppSettings
+{
+    // ---------- OBS ----------
+    /// <summary>Pfad zu obs64.exe. Leer = automatisch suchen.</summary>
+    public string ObsPath { get; set; } = "";
+    public bool StartObsOnLaunch { get; set; } = true;
+    public bool StartReplayBufferOnLaunch { get; set; } = true;
+    public bool StopReplayBufferOnExit { get; set; } = false;
+    public int WebSocketPort { get; set; } = 4455;
+    public string WebSocketPassword { get; set; } = "";
+
+    // ---------- Ordner ----------
+    /// <summary>Wo die Clips liegen. Leer = den Aufnahmeordner von OBS nehmen.</summary>
+    public string ClipFolder { get; set; } = "";
+    /// <summary>Wohin exportiert wird. Leer = Unterordner "Exportiert" im Clip-Ordner.</summary>
+    public string ExportFolder { get; set; } = "";
+    /// <summary>Ordner mit ffmpeg.exe und ffprobe.exe. Leer = automatisch suchen.</summary>
+    public string FfmpegFolder { get; set; } = "";
+
+    // ---------- Spuren ----------
+    /// <summary>Namen der Tonspuren 1–6, so wie du sie in OBS zugeteilt hast.</summary>
+    public List<string> TrackNames { get; set; } = new() { "Mix (alles)", "Spiel", "Discord", "Spotify", "Mikrofon", "Spur 6" };
+    /// <summary>Spur 1 ist der Gesamtmix → im Editor standardmässig stumm, sonst wäre alles doppelt.</summary>
+    public bool FirstTrackIsMix { get; set; } = true;
+
+    // ---------- Popup / nach dem Clippen ----------
+    public bool ShowOverlay { get; set; } = true;
+    public double OverlaySeconds { get; set; } = 4;
+    /// <summary>Kurzer "Pling", wenn ein Clip gespeichert wurde.</summary>
+    public bool PlaySoundOnSave { get; set; } = true;
+    /// <summary>Editor nach dem Clippen automatisch (im Hintergrund) öffnen.</summary>
+    public bool OpenEditorAfterClip { get; set; } = false;
+
+    // ---------- Screenshot ----------
+    /// <summary>Tastenkombination für Screenshots, z.B. "F9" oder "Ctrl+Shift+S". Leer = aus.</summary>
+    public string ScreenshotHotkey { get; set; } = "F9";
+
+    // ---------- Discord ----------
+    /// <summary>Upload-Limit von Discord in MB (ohne Nitro aktuell 10 MB).</summary>
+    public double DiscordLimitMB { get; set; } = 10;
+
+    // ---------- Windows ----------
+    public bool StartWithWindows { get; set; } = false;
+    public bool StartMinimized { get; set; } = false;
+    /// <summary>Beim Start auf GitHub nach einer neuen Version schauen.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+    /// <summary>Version, die man mit "Überspringen" weggeklickt hat.</summary>
+    public string SkippedVersion { get; set; } = "";
+    /// <summary>Wurde schon einmal gefragt, ob FFmpeg installiert werden soll?</summary>
+    public bool FfmpegPromptShown { get; set; } = false;
+    /// <summary>Beim Start neu bauen, wenn der Projektordner neuere Dateien hat.</summary>
+    public bool AutoUpdateFromSource { get; set; } = true;
+
+    // ---------- Spielerkennung ----------
+    /// <summary>Programme (z.B. "RobloxPlayerBeta.exe"), die immer als Spiel zählen.</summary>
+    public List<string> AlwaysGames { get; set; } = new();
+    /// <summary>Programme, die nie als Spiel zählen.</summary>
+    public List<string> NeverGames { get; set; } = new();
+    /// <summary>Eigene Namen: exe → Anzeigename, z.B. "javaw.exe" → "Minecraft".</summary>
+    public Dictionary<string, string> GameNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    // ---------- Profil ----------
+    public UserProfile Profile { get; set; } = new();
+
+    public string GetTrackName(int index)
+        => index >= 0 && index < TrackNames.Count && !string.IsNullOrWhiteSpace(TrackNames[index])
+            ? TrackNames[index]
+            : $"Spur {index + 1}";
+
+    public static AppSettings Load()
+    {
+        var s = JsonStore.Load<AppSettings>(AppPaths.SettingsFile);
+        // Dictionary nach dem Laden wieder ohne Gross/Klein-Unterschied
+        s.GameNames = new Dictionary<string, string>(s.GameNames ?? new(), StringComparer.OrdinalIgnoreCase);
+        s.TrackNames ??= new();
+        while (s.TrackNames.Count < 6) s.TrackNames.Add($"Spur {s.TrackNames.Count + 1}");
+        s.AlwaysGames ??= new();
+        s.NeverGames ??= new();
+        s.Profile ??= new();
+        return s;
+    }
+
+    public void Save() => JsonStore.Save(AppPaths.SettingsFile, this);
+}
+
+/// <summary>Lokales Profil (kein Konto, nichts im Internet).</summary>
+public class UserProfile
+{
+    public string Name { get; set; } = Environment.UserName;
+    /// <summary>Dateiname des Profilbilds in %AppData%\ClipTool (leer = Initiale anzeigen).</summary>
+    public string AvatarFile { get; set; } = "";
+    /// <summary>Akzentfarbe als Hex, z.B. "#7C5CFF".</summary>
+    public string AccentColor { get; set; } = "#7C5CFF";
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+
+    public string? AvatarPath => string.IsNullOrEmpty(AvatarFile) ? null : Path.Combine(AppPaths.DataDir, AvatarFile);
+}

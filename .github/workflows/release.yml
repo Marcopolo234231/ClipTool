@@ -1,0 +1,64 @@
+# Baut ClipTool bei jedem Push auf main.
+# Wenn die Version in src/ClipTool/ClipTool.csproj neu ist, wird automatisch ein Release mit ZIP erstellt.
+name: Build und Release
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Version aus der csproj lesen
+        id: ver
+        shell: pwsh
+        run: |
+          $raw = Get-Content src/ClipTool/ClipTool.csproj -Raw
+          $v = [regex]::Match($raw, '<Version>(.*?)</Version>').Groups[1].Value
+          if (-not $v) { throw "Keine <Version> in der csproj gefunden" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Gibt es das Release schon?
+        id: check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v${{ steps.ver.outputs.version }}" *> $null
+          if ($LASTEXITCODE -eq 0) { "exists=true" >> $env:GITHUB_OUTPUT } else { "exists=false" >> $env:GITHUB_OUTPUT }
+          exit 0
+
+      - name: Bauen (mit .NET drin, damit man nichts installieren muss)
+        run: dotnet publish src/ClipTool/ClipTool.csproj -c Release -r win-x64 --self-contained true -o out/ClipTool
+
+      - name: ZIP erstellen
+        shell: pwsh
+        run: |
+          "gebaut" | Out-File out/ClipTool/build.stamp
+          Compress-Archive -Path out/ClipTool/* -DestinationPath "ClipTool-v${{ steps.ver.outputs.version }}-win-x64.zip"
+
+      - name: Release erstellen
+        if: steps.check.outputs.exists == 'false'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          gh release create "v$v" "ClipTool-v$v-win-x64.zip" --title "ClipTool $v" --notes-file RELEASE_NOTES.md --target $env:GITHUB_SHA
+
+      - name: ZIP auch als Artefakt (zum Testen)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClipTool-v${{ steps.ver.outputs.version }}
+          path: out/ClipTool

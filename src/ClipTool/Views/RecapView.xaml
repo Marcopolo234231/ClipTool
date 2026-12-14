@@ -1,0 +1,94 @@
+<UserControl x:Class="ClipTool.Views.RecapView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <DockPanel Margin="0,0,0,16">
+                <WrapPanel x:Name="PeriodChips" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                <StackPanel>
+                    <TextBlock Text="Recap" Style="{StaticResource H1}"/>
+                    <TextBlock x:Name="PeriodText" Style="{StaticResource SubText}" Margin="0,4,0,0"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Kacheln -->
+            <UniformGrid Columns="4" Margin="-6,0">
+                <Border Style="{StaticResource Card}" Margin="6">
+                    <StackPanel>
+                        <TextBlock Text="ClipTool offen" Style="{StaticResource SubText}"/>
+                        <TextBlock x:Name="AppTimeText" Text="0 min" FontSize="24" FontWeight="Bold" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="6">
+                    <StackPanel>
+                        <TextBlock Text="Replay-Puffer lief" Style="{StaticResource SubText}"/>
+                        <TextBlock x:Name="BufferTimeText" Text="0 min" FontSize="24" FontWeight="Bold" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="6">
+                    <StackPanel>
+                        <TextBlock Text="Clips" Style="{StaticResource SubText}"/>
+                        <TextBlock x:Name="ClipsText" Text="0" FontSize="24" FontWeight="Bold" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="6">
+                    <StackPanel>
+                        <TextBlock Text="Meistgespielt" Style="{StaticResource SubText}"/>
+                        <TextBlock x:Name="TopGameText" Text="–" FontSize="20" FontWeight="Bold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="TopGameSub" Text="" Style="{StaticResource SubText}"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <TextBlock Text="Spiele" Style="{StaticResource H2}"/>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="220"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="120"/>
+                            <ColumnDefinition Width="70"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Spiel" Style="{StaticResource SubText}"/>
+                        <TextBlock Grid.Column="2" Text="Gespielt" Style="{StaticResource SubText}" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Column="3" Text="davon clip-bereit" Style="{StaticResource SubText}" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Column="4" Text="Clips" Style="{StaticResource SubText}" HorizontalAlignment="Right"/>
+                    </Grid>
+                    <ItemsControl x:Name="GameList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,6" Background="Transparent">
+                                    <Grid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Aus dem Recap löschen" Click="RemoveGame_Click"/>
+                                            <MenuItem Header="Aus dem Recap löschen und nie mehr als Spiel zählen" Click="RemoveAndNever_Click"/>
+                                        </ContextMenu>
+                                    </Grid.ContextMenu>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="220"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="110"/>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="70"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    <ProgressBar Grid.Column="1" Maximum="{Binding Max}" Value="{Binding PlaySeconds, Mode=OneWay}" Margin="8,0,8,0" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding PlayText}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding ReadyText}" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource SubText}" FontSize="13"/>
+                                    <TextBlock Grid.Column="4" Text="{Binding Clips}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="NoGamesText" Text="Noch keine Spiele erkannt. Lass ClipTool beim Zocken im Hintergrund laufen."
+                               Style="{StaticResource SubText}" FontSize="13" Visibility="Collapsed" Margin="0,6"/>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,14,0,0"
+                       Text="Gezählt wird nur, solange ClipTool läuft. Ein Programm zählt als Spiel, wenn es im Vordergrund im Vollbild läuft oder aus einem Spiele-Ordner kommt (Steam, Epic, Riot, Roblox …). Was falsch erkannt wird, kannst du mit Rechtsklick hier löschen oder in den Einstellungen bei „Spielerkennung“ korrigieren. Alles wird nur lokal gespeichert."/>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

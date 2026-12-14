@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- Nur für das Tray-Icon (NotifyIcon) -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ClipTool</AssemblyName>
+    <RootNamespace>ClipTool</RootNamespace>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <Version>0.2.0</Version>
+  </PropertyGroup>
+
+  <!-- WPF und WinForms haben gleichnamige Klassen (Button, Application, ...). Darum diese globalen usings weg. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <!-- WPF lässt System.IO weg (wegen Shapes.Path). Wir brauchen es aber überall. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <!-- Damit die gebaute App weiss, wo der Projektordner ist (für das Selbst-Update beim Start) -->
+  <ItemGroup>
+    <AssemblyMetadata Include="SourceRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ClipTool.Core\ClipTool.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+    <None Update="Assets\app.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Assets\clip.wav" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

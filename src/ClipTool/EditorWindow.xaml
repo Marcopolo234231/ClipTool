@@ -1,0 +1,217 @@
+<Window x:Class="ClipTool.EditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="clr-namespace:ClipTool.Controls"
+        Title="Clip bearbeiten" Width="1200" Height="940" MinWidth="900" MinHeight="680"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}" Icon="/Assets/app.ico"
+        WindowStartupLocation="CenterScreen">
+    <Grid Margin="22,16,22,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*" MinHeight="200"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Kopf -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+            <Button DockPanel.Dock="Right" Click="ShowInFolder_Click" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE838;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                    <TextBlock Text="Im Ordner zeigen" Margin="8,0,0,0"/>
+                </StackPanel>
+            </Button>
+            <StackPanel>
+                <TextBlock x:Name="TitleText" Text="Clip" Style="{StaticResource H1}"/>
+                <TextBlock x:Name="InfoText" Text="" Style="{StaticResource SubText}" Margin="0,4,0,0"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Video mit Vorschau für Hochformat und Text -->
+        <Border Grid.Row="1" Background="Black" CornerRadius="10" ClipToBounds="True">
+            <Grid>
+                <MediaElement x:Name="Video" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True"
+                              IsMuted="True" Volume="0" Stretch="Uniform"
+                              MediaOpened="Video_MediaOpened" MediaFailed="Video_MediaFailed"
+                              MouseLeftButtonUp="Video_Click"/>
+                <Canvas x:Name="OverlayCanvas" ClipToBounds="True" SizeChanged="Overlay_SizeChanged">
+                    <Rectangle x:Name="DimLeft" Fill="#B4000000" Visibility="Collapsed" IsHitTestVisible="False"/>
+                    <Rectangle x:Name="DimRight" Fill="#B4000000" Visibility="Collapsed" IsHitTestVisible="False"/>
+                    <Border x:Name="CropFrame" BorderBrush="White" BorderThickness="2" Background="#01FFFFFF"
+                            Cursor="SizeWE" Visibility="Collapsed" ToolTip="Ziehen, um den Ausschnitt zu verschieben"
+                            MouseLeftButtonDown="Crop_MouseDown" MouseMove="Crop_MouseMove" MouseLeftButtonUp="Crop_MouseUp"/>
+                    <TextBlock x:Name="PreviewText" Foreground="White" FontFamily="Segoe UI" FontWeight="Black"
+                               Visibility="Collapsed" IsHitTestVisible="False">
+                        <TextBlock.Effect>
+                            <DropShadowEffect Color="Black" ShadowDepth="0" BlurRadius="5" Opacity="1"/>
+                        </TextBlock.Effect>
+                    </TextBlock>
+                </Canvas>
+                <TextBlock x:Name="LoadingText" Text="Lade Clip …" Foreground="#9AA3B2" FontSize="14"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <!-- Abspielen + Zeitleiste -->
+        <Grid Grid.Row="2" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Button x:Name="PlayButton" Style="{StaticResource AccentButton}" Width="46" Height="46" Padding="0"
+                    Click="PlayPause_Click" IsEnabled="False" ToolTip="Abspielen / Pause (Leertaste)">
+                <TextBlock x:Name="PlayIcon" Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="18" Foreground="White"/>
+            </Button>
+            <TextBlock x:Name="TimeText" Grid.Column="1" Text="0:00.0 / 0:00" Width="112" Margin="14,0" VerticalAlignment="Center"
+                       FontFamily="Consolas" FontSize="13"/>
+            <c:TrimBar x:Name="Bar" Grid.Column="2" VerticalAlignment="Center"/>
+        </Grid>
+
+        <!-- Zuschneiden -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="186,8,0,0">
+            <TextBlock Text="Start" Style="{StaticResource SubText}" VerticalAlignment="Center"/>
+            <TextBlock x:Name="StartText" Text="0:00.0" FontFamily="Consolas" Margin="6,0,8,0" VerticalAlignment="Center"/>
+            <Button Content="[ hier" Padding="8,3" FontSize="12" Click="SetStart_Click" ToolTip="Start auf die aktuelle Position setzen (Taste I)"/>
+            <TextBlock Text="Ende" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="22,0,0,0"/>
+            <TextBlock x:Name="EndText" Text="0:00.0" FontFamily="Consolas" Margin="6,0,8,0" VerticalAlignment="Center"/>
+            <Button Content="hier ]" Padding="8,3" FontSize="12" Click="SetEnd_Click" ToolTip="Ende auf die aktuelle Position setzen (Taste O)"/>
+            <TextBlock Text="Länge" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="22,0,0,0"/>
+            <TextBlock x:Name="LengthText" Text="0.0 s" FontFamily="Consolas" Margin="6,0,8,0" VerticalAlignment="Center"/>
+            <Button Content="Zurücksetzen" Padding="8,3" FontSize="12" Click="ResetTrim_Click" Margin="8,0,0,0"/>
+        </StackPanel>
+
+        <!-- Effekte -->
+        <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="14,10,14,4">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Margin="0,0,30,0">
+                    <CheckBox x:Name="VerticalCheck" Content="Hochformat 9:16" FontWeight="SemiBold" Checked="Effects_Changed" Unchecked="Effects_Changed"/>
+                    <TextBlock Text="Für TikTok und Shorts. Den weissen&#x0a;Rahmen im Video kannst du verschieben." Style="{StaticResource SubText}" Margin="20,2,0,6"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Margin="0,0,30,0">
+                    <CheckBox x:Name="SlowCheck" Content="Zeitlupe" FontWeight="SemiBold" Checked="Effects_Changed" Unchecked="Effects_Changed"/>
+                    <StackPanel Orientation="Horizontal" Margin="20,4,0,0">
+                        <RadioButton x:Name="Slow50" Style="{StaticResource Chip}" Content="50 %" GroupName="SlowSpeed" IsChecked="True" Checked="Effects_Changed"/>
+                        <RadioButton x:Name="Slow25" Style="{StaticResource Chip}" Content="25 %" GroupName="SlowSpeed" Checked="Effects_Changed"/>
+                        <Button Content="Von hier" Padding="8,3" FontSize="12" Click="SlowStartHere_Click" Margin="4,0,0,6" ToolTip="Zeitlupe ab der aktuellen Position"/>
+                        <Button Content="Bis hier" Padding="8,3" FontSize="12" Click="SlowEndHere_Click" Margin="6,0,0,6" ToolTip="Zeitlupe bis zur aktuellen Position"/>
+                    </StackPanel>
+                    <TextBlock x:Name="SlowInfo" Style="{StaticResource SubText}" Margin="20,0,0,6"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Text auf dem Video" FontWeight="SemiBold"/>
+                    <TextBox x:Name="OverlayTextBox" Margin="0,5,0,0" MaxLength="80" TextChanged="Text_Changed"
+                             ToolTip="Leer lassen = kein Text. Kurze Texte sehen am besten aus."/>
+                    <WrapPanel Margin="0,6,0,0">
+                        <RadioButton x:Name="PosTop" Style="{StaticResource Chip}" Content="Oben" GroupName="TextPos" Checked="Effects_Changed"/>
+                        <RadioButton x:Name="PosCenter" Style="{StaticResource Chip}" Content="Mitte" GroupName="TextPos" Checked="Effects_Changed"/>
+                        <RadioButton x:Name="PosBottom" Style="{StaticResource Chip}" Content="Unten" GroupName="TextPos" IsChecked="True" Checked="Effects_Changed"/>
+                        <Border Width="14"/>
+                        <RadioButton x:Name="SizeSmall" Style="{StaticResource Chip}" Content="Klein" GroupName="TextSize" Checked="Effects_Changed"/>
+                        <RadioButton x:Name="SizeMedium" Style="{StaticResource Chip}" Content="Mittel" GroupName="TextSize" IsChecked="True" Checked="Effects_Changed"/>
+                        <RadioButton x:Name="SizeLarge" Style="{StaticResource Chip}" Content="Gross" GroupName="TextSize" Checked="Effects_Changed"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Tonspuren -->
+        <Border Grid.Row="5" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="14,10">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,6">
+                    <TextBlock DockPanel.Dock="Right" Text="Doppelklick auf den Regler = 100 %" Style="{StaticResource SubText}" VerticalAlignment="Center"/>
+                    <TextBlock Text="Tonspuren" FontWeight="SemiBold" FontSize="15"/>
+                </DockPanel>
+                <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="TrackList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="190"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="64"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Width="4" Height="28" CornerRadius="2" Background="{Binding ColorBrush}"/>
+                                        <StackPanel Margin="10,0,0,0">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="160"/>
+                                            <TextBlock Text="{Binding Sub}" Style="{StaticResource SubText}" FontSize="11"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <Slider Grid.Column="1" Minimum="0" Maximum="400" Margin="8,0,14,0" VerticalAlignment="Center"
+                                            Value="{Binding SliderValue, Mode=TwoWay}" MouseDoubleClick="Slider_DoubleClick"
+                                            ToolTip="0–400 %. Im Feld daneben kannst du auch mehr eintippen."/>
+                                    <TextBox Grid.Column="2" Width="72" TextAlignment="Right" VerticalAlignment="Center"
+                                             Text="{Binding VolumeText, UpdateSourceTrigger=LostFocus}" PreviewKeyDown="Percent_KeyDown"
+                                             ToolTip="Lautstärke in %. 100 = original, 200 = doppelt so laut. Keine Obergrenze."/>
+                                    <TextBlock Grid.Column="3" Text="%" Margin="6,0,0,0" VerticalAlignment="Center" Style="{StaticResource SubText}" FontSize="13"/>
+                                    <TextBlock Grid.Column="4" Text="{Binding DbText}" Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource SubText}" FontSize="11"/>
+                                    <ToggleButton Grid.Column="5" Style="{StaticResource MuteToggle}" IsChecked="{Binding Muted, Mode=TwoWay}" Margin="8,0,0,0"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <TextBlock x:Name="MixHint" Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"
+                           Text="Spur 1 ist der Gesamtmix von OBS und darum stumm, sonst hörst du alles doppelt. Wenn du nur Spur 1 willst, schalte die anderen stumm."/>
+            </StackPanel>
+        </Border>
+
+        <!-- Export -->
+        <DockPanel Grid.Row="6" Margin="0,12,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="ExportAudioButton" Click="ExportAudio_Click" Margin="0,0,8,0" IsEnabled="False"
+                        ToolTip="Nur den Ton als MP3 speichern (mit deinen Lautstärken, ohne Video)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Nur Ton" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ExportSeparateButton" Click="ExportSeparate_Click" Margin="0,0,8,0" IsEnabled="False"
+                        ToolTip="Alle nicht stummen Spuren bleiben getrennt (für Premiere/DaVinci). Lautstärke wird eingerechnet.">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8FD;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Spuren getrennt" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ExportDiscordButton" Click="ExportDiscord_Click" Margin="0,0,8,0" IsEnabled="False"
+                        ToolTip="So klein machen, dass es unters Discord-Limit passt, und in die Zwischenablage kopieren">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Für Discord" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ExportMixButton" Style="{StaticResource AccentButton}" Click="ExportMix_Click" IsEnabled="False"
+                        ToolTip="Alle nicht stummen Spuren zu einer Spur zusammenmischen – zum Teilen">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xEDE1;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Foreground="White"/>
+                        <TextBlock Text="Als MP4 exportieren" Margin="8,0,0,0" Foreground="White"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="ExportStatus" Text="" Style="{StaticResource SubText}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <Button x:Name="OpenExportButton" Content="Anzeigen" Padding="8,3" FontSize="12" Margin="10,0,0,0"
+                            Visibility="Collapsed" Click="OpenExport_Click"/>
+                </StackPanel>
+                <ProgressBar x:Name="ExportProgress" Maximum="1" Margin="0,8,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>
