@@ -42,6 +42,10 @@ public class AppSettings
     /// <summary>Tastenkombination für Screenshots, z.B. "F9" oder "Ctrl+Shift+S". Leer = aus.</summary>
     public string ScreenshotHotkey { get; set; } = "F9";
 
+    // ---------- Aufnahme ----------
+    /// <summary>Tastenkombination, um eine normale Aufnahme zu starten/stoppen, z.B. "F10". Leer = aus.</summary>
+    public string RecordHotkey { get; set; } = "";
+
     // ---------- Discord ----------
     /// <summary>Upload-Limit von Discord in MB (ohne Nitro aktuell 10 MB).</summary>
     public double DiscordLimitMB { get; set; } = 10;

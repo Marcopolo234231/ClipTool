@@ -22,12 +22,17 @@ public sealed class ObsWebSocketClient : IDisposable
     public event Action<string>? ReplaySaved;
     /// <summary>Replay-Puffer wurde gestartet (true) oder gestoppt (false).</summary>
     public event Action<bool>? ReplayBufferStateChanged;
+    /// <summary>
+    /// Normale Aufnahme wurde gestartet (true) oder gestoppt (false).
+    /// Beim Stoppen ist der zweite Parameter der Pfad der fertigen Datei (falls OBS ihn mitschickt).
+    /// </summary>
+    public event Action<bool, string?>? RecordStateChanged;
     /// <summary>Verbindung zu OBS ist weg (z.B. OBS geschlossen).</summary>
     public event Action? Disconnected;
 
     public bool IsConnected => _ws?.State == WebSocketState.Open;
 
-    // Event-Gruppe "Outputs" (1 << 6) enthält ReplayBufferSaved und ReplayBufferStateChanged
+    // Event-Gruppe "Outputs" (1 << 6) enthält ReplayBufferSaved, ReplayBufferStateChanged und RecordStateChanged
     private const int EventSubscriptionOutputs = 1 << 6;
 
     public async Task ConnectAsync(int port, string password, CancellationToken ct = default)
@@ -122,6 +127,18 @@ public sealed class ObsWebSocketClient : IDisposable
     public Task StartReplayBufferAsync() => RequestAsync("StartReplayBuffer");
     public Task StopReplayBufferAsync() => RequestAsync("StopReplayBuffer");
     public Task SaveReplayBufferAsync() => RequestAsync("SaveReplayBuffer");
+
+    /// <summary>Läuft gerade eine normale Aufnahme, und wie lange schon?</summary>
+    public async Task<(bool Active, TimeSpan Duration)> GetRecordStatusAsync()
+    {
+        var r = await RequestAsync("GetRecordStatus");
+        bool active = r.TryGetProperty("outputActive", out var a) && a.GetBoolean();
+        double ms = r.TryGetProperty("outputDuration", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetDouble() : 0;
+        return (active, TimeSpan.FromMilliseconds(ms));
+    }
+
+    public Task StartRecordAsync() => RequestAsync("StartRecord");
+    public Task StopRecordAsync() => RequestAsync("StopRecord");
 
     public async Task<string?> GetRecordDirectoryAsync()
     {
@@ -224,7 +241,8 @@ public sealed class ObsWebSocketClient : IDisposable
         }
     }
 
-    private void HandleMessage(string json)
+    /// <summary>Wertet eine Meldung von OBS aus (intern statt privat, damit die Tests sie füttern können).</summary>
+    internal void HandleMessage(string json)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -270,11 +288,29 @@ public sealed class ObsWebSocketClient : IDisposable
                 if (state == "OBS_WEBSOCKET_OUTPUT_STARTED") ReplayBufferStateChanged?.Invoke(true);
                 else if (state == "OBS_WEBSOCKET_OUTPUT_STOPPED") ReplayBufferStateChanged?.Invoke(false);
             }
+            else if (type == "RecordStateChanged" && data.ValueKind == JsonValueKind.Object)
+            {
+                var state = data.TryGetProperty("outputState", out var s) ? s.GetString() : "";
+                var path = data.TryGetProperty("outputPath", out var p) && p.ValueKind == JsonValueKind.String
+                    ? p.GetString() : null;
+                if (state == "OBS_WEBSOCKET_OUTPUT_STARTED")
+                {
+                    Log.Write("Aufnahme gestartet.");
+                    RecordStateChanged?.Invoke(true, null);
+                }
+                else if (state == "OBS_WEBSOCKET_OUTPUT_STOPPED")
+                {
+                    Log.Write("Aufnahme gestoppt: " + (path ?? "?"));
+                    RecordStateChanged?.Invoke(false, string.IsNullOrEmpty(path) ? null : path);
+                }
+            }
         }
     }
 
     private static string TranslateError(string? request, int code, string comment) => code switch
     {
+        500 when request == "StartRecord" => "Die Aufnahme läuft schon.",
+        501 when request is "StopRecord" => "Es läuft gerade keine Aufnahme.",
         500 => "Läuft schon.",
         501 => "Der Replay-Puffer läuft nicht.",
         604 => "Der Replay-Puffer ist in OBS nicht aktiviert (OBS → Einstellungen → Ausgabe → Wiederholungspuffer).",

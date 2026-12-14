@@ -53,6 +53,11 @@
                                 <Ellipse x:Name="ReplayDot" Width="9" Height="9" Fill="{StaticResource SubTextBrush}" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="ReplayText" Text="Replay-Puffer aus" Margin="8,0,0,0" FontSize="12"/>
                             </StackPanel>
+                            <StackPanel x:Name="RecordRow" Orientation="Horizontal" Margin="0,6,0,0" Visibility="Collapsed">
+                                <Ellipse x:Name="RecordDot" Width="9" Height="9" Fill="{StaticResource DangerBrush}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="RecordText" Text="Aufnahme läuft" Margin="8,0,0,0" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{StaticResource DangerBrush}"/>
+                            </StackPanel>
                             <TextBlock x:Name="GameText" Text="Kein Spiel erkannt" Style="{StaticResource SubText}" Margin="17,6,0,0" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Border>
@@ -62,7 +67,14 @@
                             <TextBlock Text="Clip speichern" Margin="8,0,0,0" Foreground="White"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="ReplayButton" Content="Replay-Puffer starten" Click="ToggleReplay_Click"/>
+                    <Button x:Name="ReplayButton" Content="Replay-Puffer starten" Click="ToggleReplay_Click" Margin="0,0,0,6"/>
+                    <Button x:Name="RecordButton" Click="ToggleRecord_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="RecordButtonIcon" Text="&#xE7C8;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"
+                                       Foreground="{StaticResource DangerBrush}"/>
+                            <TextBlock x:Name="RecordButtonText" Text="Aufnahme starten" Margin="8,0,0,0"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
 
                 <!-- Menü -->

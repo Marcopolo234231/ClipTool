@@ -23,10 +23,15 @@ public sealed class AppController : ObservableObject
 
     private readonly DispatcherTimer _tick;
     private HotkeyManager? _hotkeys;
+    private HotkeyManager? _recordHotkey;
 
     /// <summary>Fehlermeldung, falls der Screenshot-Hotkey nicht registriert werden konnte (sonst leer).</summary>
     private string _hotkeyStatus = "";
     public string HotkeyStatus { get => _hotkeyStatus; private set => Set(ref _hotkeyStatus, value); }
+
+    /// <summary>Fehlermeldung, falls der Aufnahme-Hotkey nicht registriert werden konnte (sonst leer).</summary>
+    private string _recordHotkeyStatus = "";
+    public string RecordHotkeyStatus { get => _recordHotkeyStatus; private set => Set(ref _recordHotkeyStatus, value); }
     private DateTime _lastTick = DateTime.Now;
     private bool _shuttingDown;
     private string? _obsRecordDir;
@@ -37,6 +42,14 @@ public sealed class AppController : ObservableObject
 
     private bool _replayActive;
     public bool ReplayActive { get => _replayActive; private set => Set(ref _replayActive, value); }
+
+    private bool _recordActive;
+    /// <summary>Läuft gerade eine normale Aufnahme (Start/Stopp)?</summary>
+    public bool RecordActive { get => _recordActive; private set => Set(ref _recordActive, value); }
+
+    /// <summary>Seit wann die Aufnahme läuft (null = keine Aufnahme).</summary>
+    public DateTime? RecordStartedAt { get; private set; }
+    private DetectedGame? _recordGame;
 
     private string _obsStatus = "Verbinde mit OBS …";
     public string ObsStatus { get => _obsStatus; private set => Set(ref _obsStatus, value); }
@@ -52,10 +65,13 @@ public sealed class AppController : ObservableObject
 
         Obs.ReplaySaved += path => Ui(() => OnReplaySaved(path));
         Obs.ReplayBufferStateChanged += active => Ui(() => ReplayActive = active);
+        Obs.RecordStateChanged += (active, path) => Ui(() => OnRecordStateChanged(active, path));
         Obs.Disconnected += () => Ui(() =>
         {
             ObsConnected = false;
             ReplayActive = false;
+            RecordActive = false;
+            RecordStartedAt = null;
             ObsStatus = "OBS nicht verbunden";
         });
 
@@ -69,10 +85,53 @@ public sealed class AppController : ObservableObject
     }
 
     /// <summary>Hotkey kurz loslassen (z.B. während man in den Einstellungen eine neue Taste wählt).</summary>
-    public void SuspendHotkeys() => _hotkeys?.Unregister();
+    public void SuspendHotkeys()
+    {
+        _hotkeys?.Unregister();
+        _recordHotkey?.Unregister();
+    }
 
-    /// <summary>Screenshot-Hotkey (neu) registrieren.</summary>
+    /// <summary>Screenshot- und Aufnahme-Hotkey (neu) registrieren.</summary>
     public void ApplyHotkeys()
+    {
+        ApplyScreenshotHotkey();
+        ApplyRecordHotkey();
+    }
+
+    private void ApplyRecordHotkey()
+    {
+        try
+        {
+            _recordHotkey ??= new HotkeyManager();
+            var hk = Settings.RecordHotkey;
+            if (string.IsNullOrWhiteSpace(hk))
+            {
+                _recordHotkey.Unregister();
+                RecordHotkeyStatus = "";
+            }
+            else if (string.Equals(hk, Settings.ScreenshotHotkey, StringComparison.OrdinalIgnoreCase))
+            {
+                _recordHotkey.Unregister();
+                RecordHotkeyStatus = $"„{hk}“ ist schon der Screenshot-Hotkey. Nimm eine andere Taste.";
+            }
+            else if (_recordHotkey.Register(hk, () => _ = ToggleRecordAsync()))
+            {
+                RecordHotkeyStatus = "";
+            }
+            else
+            {
+                RecordHotkeyStatus = $"„{hk}“ konnte nicht belegt werden (wird schon von einem anderen Programm benutzt?).";
+                Log.Write("Aufnahme-Hotkey: " + RecordHotkeyStatus);
+            }
+        }
+        catch (Exception ex)
+        {
+            RecordHotkeyStatus = "Hotkey-Fehler: " + ex.Message;
+            Log.Write(RecordHotkeyStatus);
+        }
+    }
+
+    private void ApplyScreenshotHotkey()
     {
         try
         {
@@ -185,6 +244,20 @@ public sealed class AppController : ObservableObject
             }
             _startedReplayOnce = true;
             ReplayActive = active;
+
+            // Läuft schon eine Aufnahme (z.B. in OBS selbst gestartet)? Dann ohne Popup übernehmen.
+            try
+            {
+                var (rec, duration) = await Obs.GetRecordStatusAsync();
+                if (rec && !RecordActive)
+                {
+                    RecordStartedAt = DateTime.Now - duration;
+                    _recordGame = Games.Detect();
+                }
+                else if (!rec) RecordStartedAt = null;
+                RecordActive = rec;
+            }
+            catch (ObsException) { }
             await RefreshTrackNamesAsync();
             SettingsChanged?.Invoke(); // Clip-Ordner könnte sich geändert haben
         }
@@ -249,6 +322,32 @@ public sealed class AppController : ObservableObject
             else await Obs.StartReplayBufferAsync();
         }
         catch (Exception ex) { ShowError("Replay-Puffer", ex.Message); }
+    }
+
+    /// <summary>Normale Aufnahme starten oder stoppen (Hotkey, Knopf, Tray-Menü).</summary>
+    public async Task ToggleRecordAsync()
+    {
+        if (!Obs.IsConnected)
+        {
+            ((App)Application.Current).ShowOverlay("Keine Aufnahme", "OBS ist nicht verbunden", OverlayIcon.Record);
+            return;
+        }
+        try
+        {
+            if (RecordActive) await Obs.StopRecordAsync();
+            else await Obs.StartRecordAsync();
+            // Das Popup kommt, sobald OBS meldet, dass die Aufnahme wirklich läuft bzw. fertig ist
+        }
+        catch (ObsException ex) when (ex.Code == 500)
+        {
+            // Lief schon, ClipTool wusste es nur nicht
+            if (!RecordActive) OnRecordStateChanged(true, null);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Aufnahme: " + ex.Message);
+            ((App)Application.Current).ShowOverlay("Aufnahme ging nicht", ex.Message, OverlayIcon.Record);
+        }
     }
 
     public string ScreenshotFolder => Path.Combine(ClipFolder, "Screenshots");
@@ -352,6 +451,60 @@ public sealed class AppController : ObservableObject
             ((App)Application.Current).OpenEditor(path, activate: false);
     }
 
+    private void OnRecordStateChanged(bool active, string? path)
+    {
+        var app = (App)Application.Current;
+        if (active)
+        {
+            if (RecordActive) return; // schon gemeldet
+            RecordStartedAt = DateTime.Now;
+            var game = Games.Detect() ?? Games.GetRecentGame(TimeSpan.FromSeconds(30));
+            _recordGame = game;
+            RecordActive = true;
+
+            var hk = Settings.RecordHotkey;
+            var sub = game?.Name
+                      ?? (string.IsNullOrWhiteSpace(hk) ? "Läuft, bis du sie stoppst" : $"Stoppen mit {hk}");
+            if (Settings.PlaySoundOnSave) SoundPlayerHelper.PlayClipSound();
+            app.ShowOverlay("Aufnahme gestartet", sub, OverlayIcon.Record);
+            return;
+        }
+
+        var started = RecordStartedAt;
+        RecordActive = false;
+        RecordStartedAt = null;
+        var game2 = _recordGame ?? Games.Detect();
+        var gameName = game2?.Name ?? "";
+        _recordGame = null;
+
+        var parts = new List<string>();
+        if (started is { } s) parts.Add(FormatDuration(DateTime.Now - s));
+        if (gameName != "") parts.Add(gameName);
+        else if (path != null) parts.Add(Path.GetFileName(path));
+
+        if (path != null)
+        {
+            long size = 0;
+            try { size = new FileInfo(path).Length; } catch { }
+            Library.SetMeta(path, new ClipMeta
+            {
+                Game = gameName,
+                Exe = game2?.Exe ?? "",
+                SavedAt = DateTime.Now,
+                FileSize = size,
+            });
+            _ = StoreTrackNamesForClipAsync(path);
+            ClipSaved?.Invoke(path);
+        }
+
+        if (Settings.PlaySoundOnSave) SoundPlayerHelper.PlayClipSound();
+        app.ShowOverlay("Aufnahme gestoppt", string.Join(" · ", parts), OverlayIcon.Saved);
+    }
+
+    /// <summary>z.B. "4:05" oder "1:02:33".</summary>
+    public static string FormatDuration(TimeSpan t)
+        => t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
+
     /// <summary>Merkt sich beim Clip, wie die Spuren in dem Moment hiessen.</summary>
     private async Task StoreTrackNamesForClipAsync(string path)
     {
@@ -384,6 +537,7 @@ public sealed class AppController : ObservableObject
         _shuttingDown = true;
         _tick.Stop();
         _hotkeys?.Dispose();
+        _recordHotkey?.Dispose();
         Stats.Save();
         if (Settings.StopReplayBufferOnExit && Obs.IsConnected)
         {

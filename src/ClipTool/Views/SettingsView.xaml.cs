@@ -58,6 +58,7 @@ public partial class SettingsView : UserControl
         SoundCheck.IsChecked = s.PlaySoundOnSave;
         OpenEditorCheck.IsChecked = s.OpenEditorAfterClip;
         ScreenshotHotkeyBox.Text = s.ScreenshotHotkey;
+        RecordHotkeyBox.Text = s.RecordHotkey;
         DiscordMbBox.Text = s.DiscordLimitMB.ToString("0.#", CultureInfo.InvariantCulture);
         OverlaySecondsBox.Text = s.OverlaySeconds.ToString("0.#", CultureInfo.InvariantCulture);
 
@@ -105,6 +106,7 @@ public partial class SettingsView : UserControl
         s.PlaySoundOnSave = SoundCheck.IsChecked == true;
         s.OpenEditorAfterClip = OpenEditorCheck.IsChecked == true;
         s.ScreenshotHotkey = ScreenshotHotkeyBox.Text.Trim();
+        s.RecordHotkey = RecordHotkeyBox.Text.Trim();
         s.DiscordLimitMB = double.TryParse(DiscordMbBox.Text.Replace(',', '.'), NumberStyles.Float,
             CultureInfo.InvariantCulture, out var mb) && mb >= 1 ? mb : 10;
         s.OverlaySeconds = double.TryParse(OverlaySecondsBox.Text.Replace(',', '.'), NumberStyles.Float,
@@ -152,6 +154,11 @@ public partial class SettingsView : UserControl
         HotkeyInfo.Text = App.Ctl.HotkeyStatus != "" ? "⚠ " + App.Ctl.HotkeyStatus
             : string.IsNullOrWhiteSpace(App.Ctl.Settings.ScreenshotHotkey) ? "Screenshot-Hotkey ist aus."
             : $"Aktiv: {App.Ctl.Settings.ScreenshotHotkey}";
+
+        RecordHotkeyInfo.Text = App.Ctl.RecordHotkeyStatus != "" ? "⚠ " + App.Ctl.RecordHotkeyStatus
+            : string.IsNullOrWhiteSpace(App.Ctl.Settings.RecordHotkey)
+                ? "Aufnahme-Hotkey ist aus. Starten geht dann über den Knopf links, das Tray-Menü oder OBS selbst."
+            : $"Aktiv: {App.Ctl.Settings.RecordHotkey}";
 
         CurrentGameText.Text = App.Ctl.CurrentGame != null
             ? $"Gerade erkannt: {App.Ctl.CurrentGame}"
@@ -201,10 +208,11 @@ public partial class SettingsView : UserControl
     private void HotkeyBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         e.Handled = true;
+        var box = sender as TextBox ?? ScreenshotHotkeyBox;
         var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
         if (key is System.Windows.Input.Key.Delete or System.Windows.Input.Key.Back or System.Windows.Input.Key.Escape)
         {
-            ScreenshotHotkeyBox.Text = "";
+            box.Text = "";
             return;
         }
         // Nur Shift/Strg/Alt gedrückt → noch warten
@@ -213,7 +221,7 @@ public partial class SettingsView : UserControl
             or System.Windows.Input.Key.LeftAlt or System.Windows.Input.Key.RightAlt
             or System.Windows.Input.Key.LWin or System.Windows.Input.Key.RWin)
             return;
-        ScreenshotHotkeyBox.Text = HotkeyManager.Format(System.Windows.Input.Keyboard.Modifiers, key);
+        box.Text = HotkeyManager.Format(System.Windows.Input.Keyboard.Modifiers, key);
         SaveText.Text = "Speichern nicht vergessen.";
     }
 

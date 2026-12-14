@@ -119,6 +119,22 @@
                     </StackPanel>
                 </Border>
 
+                <!-- ===== Aufnahme ===== -->
+                <TextBlock Text="Aufnahme" Style="{StaticResource H2}"/>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Tastenkombination, um eine normale Aufnahme zu starten und zu stoppen (ins Feld klicken und Taste drücken, Entf = aus)" Style="{StaticResource SubText}" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <TextBox x:Name="RecordHotkeyBox" Width="200" IsReadOnly="True" PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                     GotKeyboardFocus="HotkeyBox_GotFocus" LostKeyboardFocus="HotkeyBox_LostFocus"
+                                     ToolTip="Klick rein und drück die Taste(n), z.B. F10 oder Strg+Shift+R"/>
+                        </StackPanel>
+                        <TextBlock x:Name="RecordHotkeyInfo" Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                   Text="Anders als ein Clip nimmt die Aufnahme alles auf, bis du sie wieder stoppst. Beim Starten und Stoppen kommt ein Popup, auch wenn du die Aufnahme direkt in OBS startest. Die Datei landet im Aufnahme-Ordner von OBS und taucht danach in der Bibliothek auf."/>
+                    </StackPanel>
+                </Border>
+
                 <!-- ===== Screenshot & Discord ===== -->
                 <TextBlock Text="Screenshot und Discord" Style="{StaticResource H2}"/>
                 <Border Style="{StaticResource Card}">
