@@ -1,10 +1,3 @@
-Erste Version auf GitHub.
+Aufgeräumtes ZIP: Im ZIP ist jetzt nur noch `ClipTool.exe` (alles andere steckt da drin) und der kleine Ordner `Assets`.
 
-- Bibliothek mit Vorschaubildern, Favoriten, Sammlungen und Umbenennen
-- Editor: Zuschneiden, Lautstärke pro Tonspur (auch über 100 %), Hochformat 9:16, Zeitlupe, Text
-- Export als MP4 (gemischt oder Spuren getrennt), nur Ton als MP3, „Für Discord“ (passt unters Upload-Limit, landet in der Zwischenablage)
-- Popup „Clip gespeichert“ (unsichtbar für Aufnahmen), Pling, Screenshot-Hotkey
-- Recap: Spielzeit und Clips pro Spiel
-- Sucht beim Start nach Updates
-
-Zum Installieren: ZIP herunterladen, entpacken, `ClipTool.exe` starten. Anleitung im README.
+Zum Installieren: ZIP herunterladen, entpacken, `ClipTool.exe` starten. Wer schon 0.2.0 hat, bekommt das Update beim Start angeboten.

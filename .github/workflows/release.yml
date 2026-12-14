@@ -39,13 +39,18 @@ jobs:
           if ($LASTEXITCODE -eq 0) { "exists=true" >> $env:GITHUB_OUTPUT } else { "exists=false" >> $env:GITHUB_OUTPUT }
           exit 0
 
-      - name: Bauen (mit .NET drin, damit man nichts installieren muss)
-        run: dotnet publish src/ClipTool/ClipTool.csproj -c Release -r win-x64 --self-contained true -o out/ClipTool
+      # Single File: alles (auch .NET) steckt in einer einzigen ClipTool.exe, daneben nur der Ordner Assets
+      - name: Bauen (eine einzige exe, .NET ist schon drin)
+        run: >
+          dotnet publish src/ClipTool/ClipTool.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/ClipTool
 
       - name: ZIP erstellen
         shell: pwsh
         run: |
           "gebaut" | Out-File out/ClipTool/build.stamp
+          Get-ChildItem out/ClipTool -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
           Compress-Archive -Path out/ClipTool/* -DestinationPath "ClipTool-v${{ steps.ver.outputs.version }}-win-x64.zip"
 
       - name: Release erstellen
