@@ -1,0 +1,64 @@
+# Prüft jeden Pull Request: baut ClipTool, erstellt aber kein Release.
+# Releases macht nur release.yml beim Push auf main.
+name: PR-Check
+
+on:
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Bei neuem Push auf denselben PR den alten Lauf abbrechen
+concurrency:
+  group: pr-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Version aus der csproj lesen
+        id: ver
+        shell: pwsh
+        run: |
+          $raw = Get-Content src/ClipTool/ClipTool.csproj -Raw
+          $v = [regex]::Match($raw, '<Version>(.*?)</Version>').Groups[1].Value
+          if (-not $v) { throw "Keine <Version> in der csproj gefunden" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      # Nur ein Hinweis, kein Fehler: ohne neue Version gibt es nach dem Merge kein Release
+      - name: Hinweis, ob nach dem Merge ein Release entsteht
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          gh release view "v$v" --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            "::notice::Version $v gibt es schon als Release. Nach dem Merge wird nur gebaut, kein neues Release."
+          } else {
+            "::notice::Version $v ist neu. Nach dem Merge entsteht das Release v$v."
+          }
+          exit 0
+
+      # Gleicher Build wie beim Release, damit ein grüner PR auch ein gültiges Release ergibt
+      - name: Bauen (eine einzige exe, .NET ist schon drin)
+        run: >
+          dotnet publish src/ClipTool/ClipTool.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/ClipTool
+
+      - name: Build als Artefakt (zum Testen)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClipTool-PR${{ github.event.pull_request.number }}-v${{ steps.ver.outputs.version }}
+          path: out/ClipTool
+          retention-days: 7
