@@ -19,6 +19,9 @@ concurrency:
 jobs:
   release:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      neu: ${{ steps.check.outputs.exists == 'false' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -83,3 +86,32 @@ jobs:
         with:
           name: ClipTool-v${{ steps.ver.outputs.version }}
           path: out/ClipTool
+
+  # Meldet ein neues Release automatisch bei winget (microsoft/winget-pkgs) an.
+  # Läuft nur, wenn ein neues Release erstellt wurde und das Secret WINGET_TOKEN eingerichtet ist.
+  # WINGET_TOKEN: klassisches GitHub-Token mit dem Recht "public_repo", unter
+  # Repo → Settings → Secrets and variables → Actions als Secret gespeichert.
+  # Voraussetzung: Die erste Version von Marcopolo234231.ClipTool ist schon bei winget aufgenommen
+  # und es gibt einen Fork von microsoft/winget-pkgs im eigenen GitHub-Konto.
+  winget:
+    needs: release
+    if: needs.release.outputs.neu == 'true'
+    runs-on: windows-latest
+    steps:
+      - name: Ist WINGET_TOKEN eingerichtet?
+        id: token
+        shell: pwsh
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if ($env:WINGET_TOKEN) { "ok=true" >> $env:GITHUB_OUTPUT } else { "ok=false" >> $env:GITHUB_OUTPUT; "WINGET_TOKEN fehlt, winget wird übersprungen" }
+
+      - name: Neue Version bei winget einreichen
+        if: steps.token.outputs.ok == 'true'
+        uses: vedantmgoyal9/winget-releaser@main
+        with:
+          identifier: Marcopolo234231.ClipTool
+          version: ${{ needs.release.outputs.version }}
+          release-tag: v${{ needs.release.outputs.version }}
+          installers-regex: 'ClipTool-win-x64\.zip$'
+          token: ${{ secrets.WINGET_TOKEN }}
