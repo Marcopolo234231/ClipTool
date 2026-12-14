@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace ClipTool.Core;
@@ -8,12 +8,18 @@ namespace ClipTool.Core;
 /// </summary>
 public static class AppPaths
 {
+    /// <summary>
+    /// Nur für die Tests: Ist CLIPTOOL_TEST_ROOT gesetzt, landet alles in diesem Ordner
+    /// statt in %AppData%, damit die Tests nie echte Clip-Infos oder Statistiken anfassen.
+    /// </summary>
+    private static readonly string? TestRoot = Environment.GetEnvironmentVariable("CLIPTOOL_TEST_ROOT");
+
     /// <summary>%AppData%\ClipTool – Einstellungen, Clip-Infos, Statistik, Profilbild</summary>
-    public static string DataDir { get; } = Ensure(Path.Combine(
+    public static string DataDir { get; } = Ensure(TestRoot != null ? Path.Combine(TestRoot, "data") : Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClipTool"));
 
     /// <summary>%LocalAppData%\ClipTool\cache – Vorschaubilder und Ton-Zwischendateien</summary>
-    public static string CacheDir { get; } = Ensure(Path.Combine(
+    public static string CacheDir { get; } = Ensure(TestRoot != null ? Path.Combine(TestRoot, "cache") : Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipTool", "cache"));
 
     public static string ThumbDir { get; } = Ensure(Path.Combine(CacheDir, "thumbs"));

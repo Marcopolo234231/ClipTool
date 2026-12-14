@@ -1,0 +1,24 @@
+# Führt die Tests für ClipTool.Core aus (bei jedem Push und Pull Request).
+# Läuft auf Linux, weil ClipTool.Core kein Windows braucht – das geht schneller als windows-latest.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Tests ausführen
+        run: dotnet test tests/ClipTool.Core.Tests/ClipTool.Core.Tests.csproj -c Release --logger "console;verbosity=normal"
