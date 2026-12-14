@@ -8,8 +8,8 @@ Alles bleibt auf deinem PC. Es gibt kein Konto und keine Cloud. Die einzige Verb
 
 ## Installieren
 
-1. Unter [Releases](../../releases/latest) die Datei `ClipTool-vX.Y.Z-win-x64.zip` herunterladen.
-2. In einen Ordner entpacken, z.B. `Dokumente\ClipTool`, aber nicht in „Programme“, weil sich ClipTool beim Update selbst ersetzt.
+1. Unter [Releases](../../releases/latest) die Datei `ClipTool-win-x64.zip` herunterladen.
+2. In einen Ordner entpacken, z.B. `Dokumente\ClipTool`, aber nicht in „Programme“, weil sich ClipTool beim Update selbst ersetzt. Der Ordner bleibt bei Updates derselbe, ClipTool ersetzt nur die Dateien darin.
 3. `ClipTool.exe` starten. Falls Windows SmartScreen meckert: „Weitere Informationen“ → „Trotzdem ausführen“. Das kommt, weil die App nicht kostenpflichtig signiert ist.
 
 .NET musst du nicht installieren, das ist schon im ZIP drin.

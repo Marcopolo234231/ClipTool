@@ -46,12 +46,13 @@ jobs:
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/ClipTool
 
+      # ZIP ohne Versionsnummer im Namen, damit der entpackte Ordner nach Updates nicht falsch heisst
       - name: ZIP erstellen
         shell: pwsh
         run: |
           "gebaut" | Out-File out/ClipTool/build.stamp
           Get-ChildItem out/ClipTool -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
-          Compress-Archive -Path out/ClipTool/* -DestinationPath "ClipTool-v${{ steps.ver.outputs.version }}-win-x64.zip"
+          Compress-Archive -Path out/ClipTool/* -DestinationPath "ClipTool-win-x64.zip"
 
       - name: Release erstellen
         if: steps.check.outputs.exists == 'false'
@@ -60,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = "${{ steps.ver.outputs.version }}"
-          gh release create "v$v" "ClipTool-v$v-win-x64.zip" --title "ClipTool $v" --notes-file RELEASE_NOTES.md --target $env:GITHUB_SHA
+          gh release create "v$v" "ClipTool-win-x64.zip" --title "ClipTool $v" --notes-file RELEASE_NOTES.md --target $env:GITHUB_SHA
 
       - name: ZIP auch als Artefakt (zum Testen)
         uses: actions/upload-artifact@v4
