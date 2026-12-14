@@ -12,8 +12,8 @@
             <TranslateTransform x:Name="Slide" X="-20"/>
         </Border.RenderTransform>
         <StackPanel Orientation="Horizontal">
-            <Border Width="38" Height="38" CornerRadius="19" Background="{DynamicResource AccentBrush}">
-                <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="White" FontSize="17"
+            <Border x:Name="IconCircle" Width="38" Height="38" CornerRadius="19" Background="{DynamicResource AccentBrush}">
+                <TextBlock x:Name="IconGlyph" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="White" FontSize="17"
                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">

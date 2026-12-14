@@ -9,4 +9,9 @@
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Damit die Tests auch interne Teile (z.B. OBS-Meldungen auswerten) prüfen können -->
+    <InternalsVisibleTo Include="ClipTool.Core.Tests" />
+  </ItemGroup>
+
 </Project>

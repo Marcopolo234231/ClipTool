@@ -7,6 +7,7 @@ public sealed class TrayIcon : IDisposable
 {
     private readonly WinForms.NotifyIcon _icon;
     private readonly WinForms.ToolStripMenuItem _replayItem;
+    private readonly WinForms.ToolStripMenuItem _recordItem;
 
     public TrayIcon(App app)
     {
@@ -29,10 +30,15 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add("Screenshot", null, async (_, _) => await App.Ctl.TakeScreenshotAsync());
         _replayItem = new WinForms.ToolStripMenuItem("Replay-Puffer starten", null, async (_, _) => await App.Ctl.ToggleReplayAsync());
         menu.Items.Add(_replayItem);
+        _recordItem = new WinForms.ToolStripMenuItem("Aufnahme starten", null, async (_, _) => await App.Ctl.ToggleRecordAsync());
+        menu.Items.Add(_recordItem);
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add("Beenden", null, (_, _) => app.ExitApp());
         menu.Opening += (_, _) =>
+        {
             _replayItem.Text = App.Ctl.ReplayActive ? "Replay-Puffer stoppen" : "Replay-Puffer starten";
+            _recordItem.Text = App.Ctl.RecordActive ? "Aufnahme stoppen" : "Aufnahme starten";
+        };
         _icon.ContextMenuStrip = menu;
 
         _icon.MouseClick += (_, e) =>

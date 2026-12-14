@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using ClipTool.Services;
 using ClipTool.Views;
 
@@ -11,6 +12,7 @@ public partial class MainWindow : Window
 {
     private readonly Dictionary<string, UserControl> _views = new();
     private bool _hintShown;
+    private readonly DispatcherTimer _recordTimer = new() { Interval = TimeSpan.FromSeconds(1) };
 
     public MainWindow()
     {
@@ -18,6 +20,7 @@ public partial class MainWindow : Window
         WindowStyling.Apply(this);
         App.Ctl.PropertyChanged += (_, _) => Dispatcher.BeginInvoke(UpdateStatus);
         App.Ctl.SettingsChanged += () => Dispatcher.BeginInvoke(UpdateProfile);
+        _recordTimer.Tick += (_, _) => UpdateRecordTime();
         VersionLabel.Text = "Version " + GitHubUpdater.CurrentVersion;
         UpdateStatus();
         UpdateProfile();
@@ -57,6 +60,23 @@ public partial class MainWindow : Window
         ReplayButton.Content = c.ReplayActive ? "Replay-Puffer stoppen" : "Replay-Puffer starten";
         ReplayButton.IsEnabled = c.ObsConnected;
         SaveClipButton.IsEnabled = c.ObsConnected && c.ReplayActive;
+
+        RecordRow.Visibility = c.RecordActive ? Visibility.Visible : Visibility.Collapsed;
+        RecordButtonText.Text = c.RecordActive ? "Aufnahme stoppen" : "Aufnahme starten";
+        RecordButtonIcon.Text = c.RecordActive ? "\uE71A" : "\uE7C8"; // Stopp-Quadrat / Aufnahme-Punkt
+        RecordButton.IsEnabled = c.ObsConnected;
+        if (c.RecordActive && !_recordTimer.IsEnabled) _recordTimer.Start();
+        else if (!c.RecordActive) _recordTimer.Stop();
+        UpdateRecordTime();
+    }
+
+    /// <summary>"Aufnahme läuft · 12:34", jede Sekunde neu, solange aufgenommen wird.</summary>
+    private void UpdateRecordTime()
+    {
+        var started = App.Ctl.RecordStartedAt;
+        RecordText.Text = started is { } s
+            ? "Aufnahme läuft · " + AppController.FormatDuration(DateTime.Now - s)
+            : "Aufnahme läuft";
     }
 
     private void UpdateProfile()
@@ -90,6 +110,7 @@ public partial class MainWindow : Window
 
     private async void SaveClip_Click(object sender, RoutedEventArgs e) => await App.Ctl.SaveClipAsync();
     private async void ToggleReplay_Click(object sender, RoutedEventArgs e) => await App.Ctl.ToggleReplayAsync();
+    private async void ToggleRecord_Click(object sender, RoutedEventArgs e) => await App.Ctl.ToggleRecordAsync();
 
     protected override void OnClosing(CancelEventArgs e)
     {

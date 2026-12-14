@@ -7,6 +7,15 @@ using ClipTool.Services;
 
 namespace ClipTool;
 
+/// <summary>Welches Symbol links im Popup steht.</summary>
+public enum OverlayIcon
+{
+    /// <summary>Häkchen in der Akzentfarbe (Clip/Screenshot gespeichert).</summary>
+    Saved,
+    /// <summary>Roter Aufnahme-Punkt (Aufnahme gestartet).</summary>
+    Record,
+}
+
 /// <summary>
 /// Das Popup oben links ("Clip gespeichert"), wie bei Medal.
 /// Es ist für Bildschirmaufnahmen unsichtbar, landet also nicht im nächsten Clip.
@@ -37,10 +46,20 @@ public partial class OverlayWindow : Window
                       System.Runtime.InteropServices.Marshal.GetLastWin32Error());
     }
 
-    public void ShowMessage(string title, string subtitle, double seconds)
+    public void ShowMessage(string title, string subtitle, double seconds, OverlayIcon icon = OverlayIcon.Saved)
     {
         TitleText.Text = title;
         SubText.Text = subtitle;
+        if (icon == OverlayIcon.Record)
+        {
+            IconGlyph.Text = "\uE7C8"; // Aufnahme-Punkt
+            IconCircle.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "DangerBrush");
+        }
+        else
+        {
+            IconGlyph.Text = "\uE73E"; // Häkchen
+            IconCircle.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "AccentBrush");
+        }
 
         // Oben links auf dem Hauptbildschirm
         Left = SystemParameters.WorkArea.Left + 24;

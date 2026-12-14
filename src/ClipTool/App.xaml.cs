@@ -74,7 +74,8 @@ public partial class App : Application
 
         _tray = new TrayIcon(this);
         Ctl.PropertyChanged += (_, _) =>
-            _tray?.SetStatus(Ctl.ReplayActive ? "Replay läuft" : Ctl.ObsStatus);
+            _tray?.SetStatus(Ctl.RecordActive ? "Aufnahme läuft"
+                : Ctl.ReplayActive ? "Replay läuft" : Ctl.ObsStatus);
 
         bool minimized = e.Args.Contains("--minimized") || Ctl.Settings.StartMinimized;
         _main = new MainWindow();
@@ -111,11 +112,11 @@ public partial class App : Application
         _main.Activate();
     }
 
-    public void ShowOverlay(string title, string subtitle)
+    public void ShowOverlay(string title, string subtitle, OverlayIcon icon = OverlayIcon.Saved)
     {
         if (!Ctl.Settings.ShowOverlay) return;
         _overlay ??= new OverlayWindow();
-        _overlay.ShowMessage(title, subtitle, Ctl.Settings.OverlaySeconds);
+        _overlay.ShowMessage(title, subtitle, Ctl.Settings.OverlaySeconds, icon);
     }
 
     public void ShowTrayInfo(string title, string text) => _tray?.ShowInfo(title, text);
