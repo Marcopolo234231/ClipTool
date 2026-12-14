@@ -40,9 +40,10 @@ jobs:
           exit 0
 
       # Single File: alles (auch .NET) steckt in einer einzigen ClipTool.exe, daneben nur der Ordner Assets
+      # OfficialRelease=true: Die App baut sich nie selbst aus einem Projektordner neu
       - name: Bauen (eine einzige exe, .NET ist schon drin)
         run: >
-          dotnet publish src/ClipTool/ClipTool.csproj -c Release -r win-x64 --self-contained true
+          dotnet publish src/ClipTool/ClipTool.csproj -c Release -r win-x64 --self-contained true -p:OfficialRelease=true
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/ClipTool
 
@@ -54,6 +55,14 @@ jobs:
           Get-ChildItem out/ClipTool -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
           Compress-Archive -Path out/ClipTool/* -DestinationPath "ClipTool-win-x64.zip"
 
+      # Prüfsumme im Format von sha256sum. Der Updater installiert nur ein ZIP mit genau dieser Prüfsumme.
+      - name: Prüfsumme (SHA-256) erstellen
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash "ClipTool-win-x64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          [System.IO.File]::WriteAllText("ClipTool-win-x64.zip.sha256", "$hash  ClipTool-win-x64.zip`n")
+          "SHA-256: $hash"
+
       - name: Release erstellen
         if: steps.check.outputs.exists == 'false'
         shell: pwsh
@@ -61,7 +70,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = "${{ steps.ver.outputs.version }}"
-          gh release create "v$v" "ClipTool-win-x64.zip" --title "ClipTool $v" --notes-file RELEASE_NOTES.md --target $env:GITHUB_SHA
+          gh release create "v$v" "ClipTool-win-x64.zip" "ClipTool-win-x64.zip.sha256" --title "ClipTool $v" --notes-file RELEASE_NOTES.md --target $env:GITHUB_SHA
 
       - name: ZIP auch als Artefakt (zum Testen)
         uses: actions/upload-artifact@v4

@@ -2,13 +2,17 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ClipTool.Core;
 
 namespace ClipTool.Services;
 
-public record ReleaseInfo(Version Version, string Tag, string ZipUrl, long ZipSize, string Notes, string PageUrl);
+/// <param name="ChecksumUrl">Download-Link der Datei ClipTool-win-x64.zip.sha256 (null, wenn das Release keine hat).</param>
+/// <param name="GitHubDigest">SHA-256, den GitHub selbst für das ZIP ausrechnet (null bei alten Releases).</param>
+public record ReleaseInfo(Version Version, string Tag, string ZipUrl, long ZipSize, string Notes, string PageUrl,
+    string? ChecksumUrl, string? GitHubDigest);
 
 /// <summary>
 /// Sucht auf GitHub nach einer neueren Version und installiert sie.
@@ -49,21 +53,53 @@ public static class GitHubUpdater
         var tag = root.GetProperty("tag_name").GetString() ?? "";
         if (!Version.TryParse(tag.TrimStart('v', 'V'), out var version)) return null;
 
-        foreach (var asset in root.GetProperty("assets").EnumerateArray())
+        var assets = root.GetProperty("assets").EnumerateArray().ToList();
+        string AssetName(JsonElement a) => a.GetProperty("name").GetString() ?? "";
+
+        var zip = assets.FirstOrDefault(a => AssetName(a).EndsWith("-win-x64.zip", StringComparison.OrdinalIgnoreCase));
+        if (zip.ValueKind != JsonValueKind.Object) return null;
+        var zipName = AssetName(zip);
+
+        var sumAsset = assets.FirstOrDefault(a => string.Equals(AssetName(a), zipName + ".sha256", StringComparison.OrdinalIgnoreCase));
+        string? checksumUrl = sumAsset.ValueKind == JsonValueKind.Object
+            ? sumAsset.GetProperty("browser_download_url").GetString()
+            : null;
+
+        // GitHub rechnet für jede hochgeladene Datei selbst einen SHA-256 aus ("digest": "sha256:...")
+        string? digest = null;
+        if (zip.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String)
         {
-            var name = asset.GetProperty("name").GetString() ?? "";
-            if (name.EndsWith("-win-x64.zip", StringComparison.OrdinalIgnoreCase))
-            {
-                return new ReleaseInfo(
-                    new Version(version.Major, version.Minor, Math.Max(0, version.Build)),
-                    tag,
-                    asset.GetProperty("browser_download_url").GetString()!,
-                    asset.TryGetProperty("size", out var size) ? size.GetInt64() : 0,
-                    root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "",
-                    root.TryGetProperty("html_url", out var html) ? html.GetString() ?? RepoUrl : RepoUrl);
-            }
+            var text = d.GetString() ?? "";
+            if (text.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) digest = NormalizeHash(text[7..]);
         }
-        return null;
+
+        return new ReleaseInfo(
+            new Version(version.Major, version.Minor, Math.Max(0, version.Build)),
+            tag,
+            zip.GetProperty("browser_download_url").GetString()!,
+            zip.TryGetProperty("size", out var size) ? size.GetInt64() : 0,
+            root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "",
+            root.TryGetProperty("html_url", out var html) ? html.GetString() ?? RepoUrl : RepoUrl,
+            checksumUrl,
+            digest);
+    }
+
+    /// <summary>64 Hex-Zeichen in Kleinbuchstaben, sonst null.</summary>
+    private static string? NormalizeHash(string? text)
+    {
+        var h = (text ?? "").Trim().ToLowerInvariant();
+        return h.Length == 64 && h.All(Uri.IsHexDigit) ? h : null;
+    }
+
+    /// <summary>
+    /// Liest die erwartete Prüfsumme aus der .sha256-Datei im Release.
+    /// Format wie bei sha256sum: "&lt;64 Hex-Zeichen&gt;  ClipTool-win-x64.zip".
+    /// </summary>
+    private static async Task<string> GetExpectedHashAsync(HttpClient http, string url)
+    {
+        var text = await http.GetStringAsync(url);
+        var first = text.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return NormalizeHash(first) ?? throw new Exception("Die Prüfsummen-Datei im Release ist ungültig.");
     }
 
     /// <summary>
@@ -76,6 +112,21 @@ public static class GitHubUpdater
         if (Directory.Exists(temp)) Directory.Delete(temp, true);
         Directory.CreateDirectory(temp);
         var zip = Path.Combine(temp, "update.zip");
+
+        // Ohne Prüfsumme wird nichts installiert
+        if (release.ChecksumUrl == null && release.GitHubDigest == null)
+            throw new Exception("Das Release hat keine Prüfsumme. Aus Sicherheitsgründen wird es nicht installiert.\n" +
+                                "Lade es bei Bedarf selbst herunter: " + release.PageUrl);
+
+        string? expected = null;
+        if (release.ChecksumUrl != null)
+        {
+            using var http = CreateClient();
+            expected = await GetExpectedHashAsync(http, release.ChecksumUrl);
+        }
+        if (expected != null && release.GitHubDigest != null && expected != release.GitHubDigest)
+            throw new Exception("Die Prüfsummen im Release passen nicht zusammen. Das Update wird nicht installiert.");
+        expected ??= release.GitHubDigest;
 
         using (var http = CreateClient())
         {
@@ -95,6 +146,19 @@ public static class GitHubUpdater
                 if (total > 0) progress?.Report((double)done / total);
             }
         }
+
+        // Erst prüfen, dann auspacken: Nur ein ZIP mit genau dieser Prüfsumme wird installiert
+        string actual;
+        await using (var f = File.OpenRead(zip))
+            actual = Convert.ToHexString(await SHA256.HashDataAsync(f)).ToLowerInvariant();
+        if (actual != expected)
+        {
+            try { Directory.Delete(temp, true); } catch { }
+            Log.Write($"GitHub-Update {release.Version}: Prüfsumme falsch (erwartet {expected}, bekommen {actual}).");
+            throw new Exception("Das heruntergeladene Update ist beschädigt oder wurde verändert (Prüfsumme stimmt nicht). " +
+                                "Es wurde nichts installiert.");
+        }
+        Log.Write($"GitHub-Update {release.Version}: Prüfsumme ok ({actual}).");
 
         var extracted = Path.Combine(temp, "neu");
         ZipFile.ExtractToDirectory(zip, extracted);

@@ -198,7 +198,18 @@ public partial class App : Application
             if (r != MessageBoxResult.Yes) return;
 
             ShowTrayInfo("Update wird geladen", $"ClipTool {rel.Version} wird heruntergeladen …");
-            await GitHubUpdater.DownloadAndInstallAsync(rel, null);
+            try
+            {
+                await GitHubUpdater.DownloadAndInstallAsync(rel, null);
+            }
+            catch (Exception ex)
+            {
+                // Hier hat man "Ja" gedrückt, also immer sagen, warum es nicht geklappt hat
+                Log.Write("Update-Installation: " + ex.Message);
+                Dialog.Show("Das Update konnte nicht installiert werden:\n" + ex.Message, "ClipTool – Update",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
             ExitApp();
         }
         catch (Exception ex)

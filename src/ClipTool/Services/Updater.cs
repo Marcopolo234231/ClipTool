@@ -12,15 +12,24 @@ namespace ClipTool.Services;
 public static class Updater
 {
     /// <summary>Projektordner, aus dem diese App gebaut wurde (wird beim Bauen eingetragen).</summary>
-    public static string? SourceRoot =>
+    public static string? SourceRoot => IsOfficialRelease ? null : Metadata("SourceRoot");
+
+    /// <summary>
+    /// true bei Releases von GitHub. Die bauen nie selbst etwas neu, auch wenn ein Ordner mit Quellcode
+    /// am eingetragenen Pfad liegt (sonst könnte jemand dort Code ablegen, der beim Start ausgeführt wird).
+    /// </summary>
+    public static bool IsOfficialRelease => Metadata("OfficialRelease") == "true";
+
+    private static string? Metadata(string key) =>
         Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
-            .FirstOrDefault(a => a.Key == "SourceRoot")?.Value;
+            .FirstOrDefault(a => a.Key == key)?.Value;
 
     /// <summary>Gibt true zurück, wenn ein Update gestartet wurde. Dann muss sich ClipTool sofort beenden.</summary>
     public static bool TryStartUpdate(string[] args)
     {
         try
         {
+            if (IsOfficialRelease) return false;
             if (args.Contains("--update-failed") || args.Contains("--no-update")) return false;
 
             var exeDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);

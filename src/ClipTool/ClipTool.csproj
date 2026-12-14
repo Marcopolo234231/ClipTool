@@ -22,8 +22,16 @@
     <Using Include="System.IO" />
   </ItemGroup>
 
-  <!-- Damit die gebaute App weiss, wo der Projektordner ist (für das Selbst-Update beim Start) -->
-  <ItemGroup>
+  <!-- Damit die gebaute App weiss, wo der Projektordner ist (für das Selbst-Update beim Start).
+       Nicht bei offiziellen Releases (GitHub Actions oder -p:OfficialRelease=true): Dort gibt es keinen
+       Projektordner auf dem PC, und die App soll nie selbst etwas bauen. -->
+  <PropertyGroup>
+    <OfficialRelease Condition="'$(OfficialRelease)' == '' And '$(GITHUB_ACTIONS)' == 'true'">true</OfficialRelease>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OfficialRelease)' == 'true'">
+    <AssemblyMetadata Include="OfficialRelease" Value="true" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OfficialRelease)' != 'true'">
     <AssemblyMetadata Include="SourceRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))" />
   </ItemGroup>
 

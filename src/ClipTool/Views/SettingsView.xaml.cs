@@ -67,6 +67,8 @@ public partial class SettingsView : UserControl
         GitHubUpdateCheck.IsChecked = s.CheckForUpdates;
         VersionText.Text = $"Version {GitHubUpdater.CurrentVersion} · {GitHubUpdater.RepoUrl}";
         UpdateInfo.Text = Updater.SourceRoot is { } root ? "Projektordner: " + root : "";
+        // Bei Releases von GitHub gibt es keinen Projektordner, die Option wäre nur verwirrend
+        if (Updater.IsOfficialRelease) AutoUpdateCheck.Visibility = Visibility.Collapsed;
 
         AlwaysBox.Text = string.Join(", ", s.AlwaysGames);
         NeverBox.Text = string.Join(", ", s.NeverGames);
