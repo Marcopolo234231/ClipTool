@@ -1,10 +1,10 @@
 # ClipTool
 
+> 🤖 **Dieses Projekt wurde komplett mit Claude (der KI von Anthropic) gebaut.** Der ganze Code, das Design und diese Anleitung sind von Claude geschrieben. Ich habe gesagt, was ich will, getestet und Fehler zurückgemeldet. Wenn etwas nicht geht, mach gerne ein Issue auf.
+
 Ein Clip-Programm für Windows im Stil von Medal. **OBS** nimmt im Hintergrund auf (Replay-Puffer mit getrennten Tonspuren pro App), und **ClipTool** macht den Rest: OBS starten, Popup „Clip gespeichert“, Bibliothek, Editor mit Lautstärke pro Spur, Export und ein Recap, wie lange du was gespielt hast.
 
 Alles bleibt auf deinem PC. Es gibt kein Konto und keine Cloud. Die einzige Verbindung ins Internet ist die Update-Suche. Dabei wird nur auf GitHub nachgeschaut, ob es eine neue Version gibt, und die kann man in den Einstellungen auch ausschalten.
-
-> Gebaut mit Hilfe von KI (Claude). Wenn etwas nicht geht, mach gerne ein Issue auf.
 
 ## Installieren
 
