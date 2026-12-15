@@ -47,6 +47,7 @@ public partial class SettingsView : UserControl
         PasswordBox.Password = s.WebSocketPassword;
 
         ClipFolderBox.Text = s.ClipFolder;
+        SortByGameCheck.IsChecked = s.SortClipsByGame;
         ExportFolderBox.Text = s.ExportFolder;
         FfmpegBox.Text = s.FfmpegFolder;
 
@@ -60,6 +61,7 @@ public partial class SettingsView : UserControl
         ScreenshotHotkeyBox.Text = s.ScreenshotHotkey;
         RecordHotkeyBox.Text = s.RecordHotkey;
         DiscordMbBox.Text = s.DiscordLimitMB.ToString("0.#", CultureInfo.InvariantCulture);
+        AutoDiscordCheck.IsChecked = s.AutoDiscordAfterClip;
         OverlaySecondsBox.Text = s.OverlaySeconds.ToString("0.#", CultureInfo.InvariantCulture);
 
         AutostartCheck.IsChecked = s.StartWithWindows;
@@ -95,6 +97,7 @@ public partial class SettingsView : UserControl
         s.WebSocketPassword = PasswordBox.Password;
 
         s.ClipFolder = ClipFolderBox.Text.Trim().Trim('"');
+        s.SortClipsByGame = SortByGameCheck.IsChecked == true;
         s.ExportFolder = ExportFolderBox.Text.Trim().Trim('"');
         s.FfmpegFolder = FfmpegBox.Text.Trim().Trim('"');
 
@@ -109,6 +112,7 @@ public partial class SettingsView : UserControl
         s.RecordHotkey = RecordHotkeyBox.Text.Trim();
         s.DiscordLimitMB = double.TryParse(DiscordMbBox.Text.Replace(',', '.'), NumberStyles.Float,
             CultureInfo.InvariantCulture, out var mb) && mb >= 1 ? mb : 10;
+        s.AutoDiscordAfterClip = AutoDiscordCheck.IsChecked == true;
         s.OverlaySeconds = double.TryParse(OverlaySecondsBox.Text.Replace(',', '.'), NumberStyles.Float,
             CultureInfo.InvariantCulture, out var sec) ? Math.Clamp(sec, 1, 30) : 4;
 
@@ -257,6 +261,17 @@ public partial class SettingsView : UserControl
     {
         var dlg = new OpenFileDialog { Title = "obs64.exe auswählen", Filter = "OBS|obs64.exe|Programme|*.exe" };
         if (dlg.ShowDialog() == true) { ObsPathBox.Text = dlg.FileName; UpdateLiveInfo(); }
+    }
+
+    private async void SortExisting_Click(object sender, RoutedEventArgs e)
+    {
+        var root = App.Ctl.ClipFolder;
+        SortExistingInfo.Text = "Sortiere …";
+        var (moved, failed) = await Task.Run(() => App.Ctl.Library.SortIntoGameFolders(root));
+        SortExistingInfo.Text = moved == 0 && failed == 0
+            ? "Nichts zu sortieren (bei alten Clips ohne erkanntes Spiel weiss ClipTool den Ordner nicht)."
+            : $"{moved} Clips einsortiert." + (failed > 0 ? $" {failed} gingen nicht (gerade offen?)." : "");
+        if (moved > 0) App.Ctl.NotifyClipsChanged();
     }
 
     private void BrowseClipFolder_Click(object sender, RoutedEventArgs e) => PickFolder(ClipFolderBox, "Clip-Ordner wählen");

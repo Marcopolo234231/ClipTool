@@ -438,17 +438,81 @@ public sealed class AppController : ObservableObject
             FileSize = size,
         });
         Stats.AddClip(string.IsNullOrEmpty(name) ? null : name);
-        _ = StoreTrackNamesForClipAsync(path);
 
         if (Settings.PlaySoundOnSave) SoundPlayerHelper.PlayClipSound();
         ((App)Application.Current).ShowOverlay("Clip gespeichert",
             string.IsNullOrEmpty(name) ? Path.GetFileName(path) : name);
 
+        _ = AfterClipSavedAsync(path, isReplay: true);
+    }
+
+    /// <summary>
+    /// Was nach dem Speichern passiert: in den Spiel-Ordner verschieben, Spurnamen merken,
+    /// Bibliothek auffrischen, Editor öffnen und (falls eingestellt) Discord-Version machen.
+    /// </summary>
+    private async Task AfterClipSavedAsync(string path, bool isReplay)
+    {
+        if (Settings.SortClipsByGame)
+            path = await MoveToGameFolderAsync(path);
+
+        _ = StoreTrackNamesForClipAsync(path);
         ClipSaved?.Invoke(path);
+
+        if (!isReplay) return;
 
         // Editor im Hintergrund öffnen (klaut dem Spiel nicht den Fokus)
         if (Settings.OpenEditorAfterClip)
             ((App)Application.Current).OpenEditor(path, activate: false);
+
+        if (Settings.AutoDiscordAfterClip)
+            await AutoCopyForDiscordAsync(path);
+    }
+
+    /// <summary>OBS hält die Datei manchmal noch kurz offen → ein paar Mal probieren.</summary>
+    private async Task<string> MoveToGameFolderAsync(string path)
+    {
+        var root = Path.GetDirectoryName(path);
+        if (root == null) return path;
+        for (int i = 0; i < 10; i++)
+        {
+            try { return await Task.Run(() => Library.MoveToGameFolder(path, root)); }
+            catch (IOException) { await Task.Delay(500); }
+            catch (UnauthorizedAccessException) { await Task.Delay(500); }
+            catch (Exception ex)
+            {
+                Log.Write("In Spiel-Ordner verschieben: " + ex.Message);
+                return path;
+            }
+        }
+        Log.Write("In Spiel-Ordner verschieben ging nicht (Datei blockiert): " + path);
+        return path;
+    }
+
+    private bool _autoDiscordBusy;
+
+    private async Task AutoCopyForDiscordAsync(string path)
+    {
+        var app = (App)Application.Current;
+        if (!FFmpeg.IsAvailable)
+        {
+            app.ShowOverlay("Keine Discord-Version", "Dafür braucht es FFmpeg");
+            return;
+        }
+        // Nicht mehrere gleichzeitig rechnen lassen, das bremst sonst das Spiel
+        if (_autoDiscordBusy) return;
+        _autoDiscordBusy = true;
+        try
+        {
+            var output = await ExportForDiscordAsync(Library.CreateInfo(path));
+            var mb = new FileInfo(output).Length / 1024.0 / 1024.0;
+            app.ShowOverlay("Für Discord kopiert", $"{mb:0.0} MB · in Discord Strg+V drücken");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Automatische Discord-Kopie: " + ex);
+            app.ShowOverlay("Discord-Version ging nicht", ex.Message);
+        }
+        finally { _autoDiscordBusy = false; }
     }
 
     private void OnRecordStateChanged(bool active, string? path)
@@ -493,13 +557,15 @@ public sealed class AppController : ObservableObject
                 SavedAt = DateTime.Now,
                 FileSize = size,
             });
-            _ = StoreTrackNamesForClipAsync(path);
-            ClipSaved?.Invoke(path);
+            _ = AfterClipSavedAsync(path, isReplay: false);
         }
 
         if (Settings.PlaySoundOnSave) SoundPlayerHelper.PlayClipSound();
         app.ShowOverlay("Aufnahme gestoppt", string.Join(" · ", parts), OverlayIcon.Saved);
     }
+
+    /// <summary>Sagt der Bibliothek, dass sich Dateien geändert haben (z.B. nach dem Einsortieren).</summary>
+    public void NotifyClipsChanged() => ClipSaved?.Invoke("");
 
     /// <summary>z.B. "4:05" oder "1:02:33".</summary>
     public static string FormatDuration(TimeSpan t)

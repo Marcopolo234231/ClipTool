@@ -92,7 +92,8 @@ public partial class LibraryView : UserControl
         var folder = App.Ctl.ClipFolder;
         WatchFolder(folder);
 
-        var clips = await Task.Run(() => Lib.Scan(folder));
+        var skip = new[] { App.Ctl.ExportFolder, App.Ctl.ScreenshotFolder };
+        var clips = await Task.Run(() => Lib.Scan(folder, skip));
         if (cts.IsCancellationRequested) return;
 
         // Vorhandene Vorschaubilder gleich übernehmen, damit nichts flackert
@@ -144,7 +145,7 @@ public partial class LibraryView : UserControl
         _watchedFolder = folder;
         if (!Directory.Exists(folder)) return;
 
-        _watcher = new System.IO.FileSystemWatcher(folder) { IncludeSubdirectories = false, EnableRaisingEvents = true };
+        _watcher = new System.IO.FileSystemWatcher(folder) { IncludeSubdirectories = true, EnableRaisingEvents = true };
         System.IO.FileSystemEventHandler h = (_, _) => Dispatcher.BeginInvoke(() => { _reloadDelay.Stop(); _reloadDelay.Start(); });
         _watcher.Created += h;
         _watcher.Deleted += h;
@@ -491,6 +492,7 @@ public partial class LibraryView : UserControl
 
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Für Discord kopieren", () => _ = CopyForDiscordAsync(item)));
+        menu.Items.Add(Item("Datei kopieren (volle Qualität)", () => CopyFile(item)));
         menu.Items.Add(Item("Im Ordner zeigen", () => UiHelpers.ShowInExplorer(item.Clip.Path)));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("In den Papierkorb", () => _ = DeleteAsync(item)));
@@ -553,6 +555,21 @@ public partial class LibraryView : UserControl
         if (_collectionFilter == name) _collectionFilter = "";
         BuildChips();
         ApplyFilter();
+    }
+
+    private void CopyFile(ClipItem item)
+    {
+        try
+        {
+            ClipboardHelper.CopyFile(item.Clip.Path);
+            var mb = item.Clip.Size / 1024.0 / 1024.0;
+            ((App)Application.Current).ShowOverlay("Clip kopiert", $"{mb:0.0} MB · mit Strg+V einfügen");
+        }
+        catch (Exception ex)
+        {
+            Dialog.Show(ex.Message.Replace(" Die Datei liegt aber im Export-Ordner.", ""), "Datei kopieren",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private async Task CopyForDiscordAsync(ClipItem item)

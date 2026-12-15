@@ -17,6 +17,8 @@ public class AppSettings
     // ---------- Ordner ----------
     /// <summary>Wo die Clips liegen. Leer = den Aufnahmeordner von OBS nehmen.</summary>
     public string ClipFolder { get; set; } = "";
+    /// <summary>Neue Clips in einen Unterordner pro Spiel verschieben (z.B. Clips\Valorant\).</summary>
+    public bool SortClipsByGame { get; set; } = true;
     /// <summary>Wohin exportiert wird. Leer = Unterordner "Exportiert" im Clip-Ordner.</summary>
     public string ExportFolder { get; set; } = "";
     /// <summary>Ordner mit ffmpeg.exe und ffprobe.exe. Leer = automatisch suchen.</summary>
@@ -49,6 +51,8 @@ public class AppSettings
     // ---------- Discord ----------
     /// <summary>Upload-Limit von Discord in MB (ohne Nitro aktuell 10 MB).</summary>
     public double DiscordLimitMB { get; set; } = 10;
+    /// <summary>Nach jedem Clip automatisch eine Discord-Version machen und in die Zwischenablage legen.</summary>
+    public bool AutoDiscordAfterClip { get; set; } = false;
 
     // ---------- Windows ----------
     public bool StartWithWindows { get; set; } = false;

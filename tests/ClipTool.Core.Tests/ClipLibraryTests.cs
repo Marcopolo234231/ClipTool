@@ -31,7 +31,7 @@ public class ClipLibraryTests
     // ---------- Scan ----------
 
     [Fact]
-    public void Scan_findet_nur_Videos_ohne_Unterordner_neueste_zuerst()
+    public void Scan_findet_nur_Videos_ohne_Export_Ordner_neueste_zuerst()
     {
         var dir = TestEnvironment.NewFolder();
         TestEnvironment.CreateFile(dir, "alt.mp4", lastWrite: new DateTime(2025, 1, 1));
@@ -39,13 +39,128 @@ public class ClipLibraryTests
         TestEnvironment.CreateFile(dir, "mitte.mov", lastWrite: new DateTime(2025, 2, 1));
         TestEnvironment.CreateFile(dir, "notiz.txt");
         TestEnvironment.CreateFile(dir, "bild.jpg");
-        var sub = Directory.CreateDirectory(Path.Combine(dir, "Exporte")).FullName;
+        var sub = Directory.CreateDirectory(Path.Combine(dir, "Exportiert")).FullName;
         TestEnvironment.CreateFile(sub, "export.mp4");
 
         var clips = new ClipLibrary().Scan(dir);
 
         Assert.Equal(new[] { "neu.MKV", "mitte.mov", "alt.mp4" }, clips.Select(c => c.FileName));
         Assert.All(clips, c => Assert.Equal("Unbekannt", c.Game));
+    }
+
+    [Fact]
+    public void Scan_findet_Clips_in_Spiel_Ordnern_aber_nicht_in_Export_und_Screenshot_Ordnern()
+    {
+        var dir = TestEnvironment.NewFolder();
+        TestEnvironment.CreateFile(dir, "oben.mp4");
+        var game = Directory.CreateDirectory(Path.Combine(dir, "Valorant")).FullName;
+        TestEnvironment.CreateFile(game, "ace.mp4");
+        var shots = Directory.CreateDirectory(Path.Combine(dir, "Screenshots")).FullName;
+        TestEnvironment.CreateFile(shots, "komisch.mp4");
+        var ownExport = Directory.CreateDirectory(Path.Combine(dir, "MeineExporte")).FullName;
+        TestEnvironment.CreateFile(ownExport, "export.mp4");
+        var deep = Directory.CreateDirectory(Path.Combine(game, "tiefer")).FullName;
+        TestEnvironment.CreateFile(deep, "zu-tief.mp4");
+
+        var clips = new ClipLibrary().Scan(dir, new[] { ownExport });
+
+        Assert.Equal(new[] { "ace.mp4", "oben.mp4" }, clips.Select(c => c.FileName).OrderBy(n => n));
+    }
+
+    // ---------- Ordner pro Spiel ----------
+
+    [Theory]
+    [InlineData("Valorant", "Valorant")]
+    [InlineData("Counter-Strike 2", "Counter-Strike 2")]
+    [InlineData("Halo: Infinite", "Halo_ Infinite")]
+    [InlineData("", "")]
+    [InlineData("   ", "")]
+    [InlineData("Unbekannt", "")]
+    [InlineData("Screenshots", "Screenshots (Spiel)")]
+    [InlineData("exportiert", "exportiert (Spiel)")]
+    public void GameFolderName_ist_ein_gueltiger_Ordnername(string game, string expected)
+        => Assert.Equal(expected, ClipLibrary.GameFolderName(game));
+
+    [Fact]
+    public void MoveToGameFolder_verschiebt_Datei_und_nimmt_Meta_und_Vorschaubild_mit()
+    {
+        var dir = TestEnvironment.NewFolder();
+        var path = TestEnvironment.CreateFile(dir, "Replay 1.mp4", bytes: 42);
+        var lib = new ClipLibrary();
+        lib.SetMeta(path, new ClipMeta { Game = "Valorant", Exe = "VALORANT.exe", Favorite = true, FileSize = 42 });
+        var thumb = ClipLibrary.ThumbPathFor(path, 42);
+        File.WriteAllBytes(thumb, new byte[3]);
+
+        var newPath = lib.MoveToGameFolder(path, dir);
+
+        Assert.Equal(Path.Combine(dir, "Valorant", "Replay 1.mp4"), newPath);
+        Assert.True(File.Exists(newPath));
+        Assert.False(File.Exists(path));
+        Assert.Null(lib.GetMeta(path));
+        Assert.True(new ClipLibrary().GetMeta(newPath)!.Favorite);
+        Assert.True(File.Exists(ClipLibrary.ThumbPathFor(newPath, 42)));
+        Assert.False(File.Exists(thumb));
+
+        // Schon am richtigen Ort → nichts tun
+        Assert.Equal(newPath, lib.MoveToGameFolder(newPath, dir));
+    }
+
+    [Fact]
+    public void MoveToGameFolder_laesst_Clips_ohne_Spiel_liegen()
+    {
+        var dir = TestEnvironment.NewFolder();
+        var lib = new ClipLibrary();
+        var ohneMeta = TestEnvironment.CreateFile(dir, "a.mp4");
+        var ohneSpiel = TestEnvironment.CreateFile(dir, "b.mp4");
+        lib.SetMeta(ohneSpiel, new ClipMeta { Game = "" });
+
+        Assert.Equal(ohneMeta, lib.MoveToGameFolder(ohneMeta, dir));
+        Assert.Equal(ohneSpiel, lib.MoveToGameFolder(ohneSpiel, dir));
+        Assert.True(File.Exists(ohneMeta));
+        Assert.True(File.Exists(ohneSpiel));
+    }
+
+    [Fact]
+    public void MoveToGameFolder_ueberschreibt_nie_einen_vorhandenen_Clip()
+    {
+        var dir = TestEnvironment.NewFolder();
+        var game = Directory.CreateDirectory(Path.Combine(dir, "CS2")).FullName;
+        TestEnvironment.CreateFile(game, "clip.mp4", bytes: 5);
+        var path = TestEnvironment.CreateFile(dir, "clip.mp4", bytes: 7);
+        var lib = new ClipLibrary();
+        lib.SetMeta(path, new ClipMeta { Game = "CS2" });
+
+        var newPath = lib.MoveToGameFolder(path, dir);
+
+        Assert.Equal(Path.Combine(game, "clip (2).mp4"), newPath);
+        Assert.Equal(5, new FileInfo(Path.Combine(game, "clip.mp4")).Length);
+        Assert.Equal(7, new FileInfo(newPath).Length);
+    }
+
+    [Fact]
+    public void SortIntoGameFolders_sortiert_nur_Clips_mit_Spiel()
+    {
+        var dir = TestEnvironment.NewFolder();
+        var lib = new ClipLibrary();
+        var v = TestEnvironment.CreateFile(dir, "v.mp4");
+        var r = TestEnvironment.CreateFile(dir, "r.mkv");
+        TestEnvironment.CreateFile(dir, "unbekannt.mp4");
+        TestEnvironment.CreateFile(dir, "notiz.txt");
+        lib.SetMeta(v, new ClipMeta { Game = "Valorant" });
+        lib.SetMeta(r, new ClipMeta { Game = "Roblox" });
+
+        var (moved, failed) = lib.SortIntoGameFolders(dir);
+
+        Assert.Equal(2, moved);
+        Assert.Equal(0, failed);
+        Assert.True(File.Exists(Path.Combine(dir, "Valorant", "v.mp4")));
+        Assert.True(File.Exists(Path.Combine(dir, "Roblox", "r.mkv")));
+        Assert.True(File.Exists(Path.Combine(dir, "unbekannt.mp4")));
+
+        // Bibliothek sieht weiterhin alle drei Clips, mit Spiel
+        var clips = lib.Scan(dir);
+        Assert.Equal(3, clips.Count);
+        Assert.Equal("Valorant", clips.Single(c => c.FileName == "v.mp4").Game);
     }
 
     [Theory]
