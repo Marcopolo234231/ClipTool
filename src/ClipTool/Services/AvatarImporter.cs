@@ -17,9 +17,10 @@ public static class AvatarImporter
     private const int Size = 256;
 
     /// <summary>Gibt den neuen Dateinamen (im Datenordner) zurück. Wirft eine Exception, wenn das Format nicht geht.</summary>
-    public static async Task<string> ImportAsync(string source, FFmpegService ff)
+    /// <param name="prefix">Anfang des Dateinamens, z.B. "avatar" oder "appicon".</param>
+    public static async Task<string> ImportAsync(string source, FFmpegService ff, string prefix = "avatar")
     {
-        var file = $"avatar_{DateTime.Now:yyyyMMddHHmmss}.png";
+        var file = $"{prefix}_{DateTime.Now:yyyyMMddHHmmss}.png";
         var dest = Path.Combine(AppPaths.DataDir, file);
 
         if (TryWithWindows(source, dest)) return file;

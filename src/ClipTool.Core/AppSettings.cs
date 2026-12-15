@@ -108,5 +108,26 @@ public class UserProfile
     public string AccentColor { get; set; } = "#7C5CFF";
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 
+    /// <summary>Eigener Name für die App (Fenstertitel, Tray, Popups). Leer = "ClipTool".</summary>
+    public string AppName { get; set; } = "";
+    /// <summary>Dateiname des eigenen App-Bilds in %AppData%\ClipTool (leer = normales ClipTool-Symbol).</summary>
+    public string AppIconFile { get; set; } = "";
+
     public string? AvatarPath => string.IsNullOrEmpty(AvatarFile) ? null : Path.Combine(AppPaths.DataDir, AvatarFile);
+    public string? AppIconPath => string.IsNullOrEmpty(AppIconFile) ? null : Path.Combine(AppPaths.DataDir, AppIconFile);
+
+    public const string DefaultAppName = "ClipTool";
+    /// <summary>Höchstens so viele Zeichen (Windows schneidet den Tray-Text sonst ab).</summary>
+    public const int MaxAppNameLength = 30;
+
+    /// <summary>Der Name, der überall angezeigt wird: eigener Name oder "ClipTool".</summary>
+    public string DisplayAppName => CleanAppName(AppName) is { Length: > 0 } n ? n : DefaultAppName;
+
+    /// <summary>Leerzeichen/Zeilenumbrüche weg und auf die maximale Länge kürzen.</summary>
+    public static string CleanAppName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "";
+        var n = string.Join(" ", name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return n.Length > MaxAppNameLength ? n[..MaxAppNameLength].TrimEnd() : n;
+    }
 }

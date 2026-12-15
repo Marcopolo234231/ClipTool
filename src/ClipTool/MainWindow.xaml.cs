@@ -82,6 +82,20 @@ public partial class MainWindow : Window
     private void UpdateProfile()
     {
         var p = App.Ctl.Settings.Profile;
+
+        // Logo oben links: eigenes App-Bild oder das normale Symbol
+        if (AppBranding.CustomIcon is { } logo)
+        {
+            LogoCustom.Background = new ImageBrush(logo) { Stretch = Stretch.UniformToFill };
+            LogoCustom.Visibility = Visibility.Visible;
+            LogoDefault.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            LogoCustom.Visibility = Visibility.Collapsed;
+            LogoDefault.Visibility = Visibility.Visible;
+        }
+
         ProfileName.Text = string.IsNullOrWhiteSpace(p.Name) ? "Profil" : p.Name;
         var img = UiHelpers.LoadImage(p.AvatarPath, 96);
         if (img != null)
@@ -122,7 +136,7 @@ public partial class MainWindow : Window
             if (!_hintShown)
             {
                 _hintShown = true;
-                ((App)Application.Current).ShowTrayInfo("ClipTool läuft weiter",
+                ((App)Application.Current).ShowTrayInfo(AppBranding.Name + " läuft weiter",
                     "Zum Beenden: Rechtsklick auf das Symbol unten rechts → Beenden.");
             }
         }

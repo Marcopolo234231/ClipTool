@@ -54,6 +54,7 @@ public partial class App : Application
         bool firstRun = !File.Exists(AppPaths.SettingsFile);
         Ctl = new AppController();
         ApplyAccent(Ctl.Settings.Profile.AccentColor);
+        AppBranding.Apply(Ctl.Settings.Profile);
 
         // Erster Start auf diesem PC: fragen, ob OBS hier automatisch gestartet werden soll
         // (z.B. auf dem Laptop nein, auf dem Gaming-PC ja)
@@ -73,6 +74,7 @@ public partial class App : Application
         }
 
         _tray = new TrayIcon(this);
+        AppBranding.Changed += () => _tray?.ApplyBranding();
         Ctl.PropertyChanged += (_, _) =>
             _tray?.SetStatus(Ctl.RecordActive ? "Aufnahme läuft"
                 : Ctl.ReplayActive ? "Replay läuft" : Ctl.ObsStatus);
@@ -80,7 +82,7 @@ public partial class App : Application
         bool minimized = e.Args.Contains("--minimized") || Ctl.Settings.StartMinimized;
         _main = new MainWindow();
         if (!minimized) _main.Show();
-        else _tray.ShowInfo("ClipTool läuft", "ClipTool läuft im Hintergrund. Doppelklick auf das Symbol zum Öffnen.");
+        else _tray.ShowInfo(AppBranding.Name + " läuft", AppBranding.Name + " läuft im Hintergrund. Doppelklick auf das Symbol zum Öffnen.");
 
         if (e.Args.Contains("--updated"))
             _tray.ShowInfo("ClipTool aktualisiert", $"Du hast jetzt Version {GitHubUpdater.CurrentVersion}.");

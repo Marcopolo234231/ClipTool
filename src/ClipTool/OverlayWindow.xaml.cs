@@ -50,10 +50,19 @@ public partial class OverlayWindow : Window
     {
         TitleText.Text = title;
         SubText.Text = subtitle;
+        CheckBadge.Visibility = Visibility.Collapsed;
+        IconGlyph.Visibility = Visibility.Visible;
         if (icon == OverlayIcon.Record)
         {
             IconGlyph.Text = "\uE7C8"; // Aufnahme-Punkt
             IconCircle.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "DangerBrush");
+        }
+        else if (AppBranding.CustomIcon is { } custom)
+        {
+            // Eigenes App-Bild im Kreis, Häkchen klein daneben
+            IconCircle.Background = new System.Windows.Media.ImageBrush(custom) { Stretch = System.Windows.Media.Stretch.UniformToFill };
+            IconGlyph.Visibility = Visibility.Collapsed;
+            CheckBadge.Visibility = Visibility.Visible;
         }
         else
         {

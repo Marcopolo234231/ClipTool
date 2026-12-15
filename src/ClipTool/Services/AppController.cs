@@ -410,7 +410,7 @@ public sealed class AppController : ObservableObject
     }
 
     private static void ShowError(string title, string message)
-        => Dialog.Show(message, "ClipTool – " + title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        => Dialog.Show(message, AppBranding.Name + " – " + title, MessageBoxButton.OK, MessageBoxImage.Warning);
 
     // ================= Ereignisse =================
 
@@ -591,6 +591,7 @@ public sealed class AppController : ObservableObject
         Settings.Save();
         Autostart.Apply(Settings.StartWithWindows);
         App.ApplyAccent(Settings.Profile.AccentColor);
+        AppBranding.Apply(Settings.Profile);
         ApplyHotkeys();
         SettingsChanged?.Invoke();
     }
@@ -599,6 +600,7 @@ public sealed class AppController : ObservableObject
     {
         Settings.Save();
         App.ApplyAccent(Settings.Profile.AccentColor);
+        AppBranding.Apply(Settings.Profile);
         SettingsChanged?.Invoke();
     }
 

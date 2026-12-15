@@ -21,8 +21,11 @@ public partial class ProfileView : UserControl
         _selectedColor = App.Ctl.Settings.Profile.AccentColor;
         NameBox.Text = App.Ctl.Settings.Profile.Name;
         DataPathText.Text = AppPaths.DataDir;
+        AppNameBox.MaxLength = UserProfile.MaxAppNameLength;
+        AppNameBox.Text = App.Ctl.Settings.Profile.AppName;
         BuildColors();
         UpdateAvatar();
+        UpdateAppIcon();
         IsVisibleChanged += (_, _) => { if (IsVisible) UpdateStats(); };
     }
 
@@ -140,6 +143,74 @@ public partial class ProfileView : UserControl
         App.Ctl.SaveProfile();
         UpdateAvatar();
         SavedText.Text = "Gespeichert ✓";
+    }
+
+    // ---------- App-Name und Bild ----------
+
+    private void UpdateAppIcon()
+    {
+        var img = UiHelpers.LoadImage(App.Ctl.Settings.Profile.AppIconPath, 160);
+        if (img != null)
+        {
+            AppIconBox.Background = new ImageBrush(img) { Stretch = Stretch.UniformToFill };
+            AppIconGlyph.Visibility = Visibility.Collapsed;
+            RemoveAppIconButton.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            AppIconBox.SetResourceReference(Border.BackgroundProperty, "AccentGradient");
+            AppIconGlyph.Visibility = Visibility.Visible;
+            RemoveAppIconButton.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private async void ChooseAppIcon_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Title = "App-Bild wählen", Filter = AvatarImporter.FileFilter };
+        if (dlg.ShowDialog() == true) await SetAppIconAsync(dlg.FileName);
+    }
+
+    private async void AppIcon_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
+            await SetAppIconAsync(files[0]);
+    }
+
+    private async Task SetAppIconAsync(string source)
+    {
+        try
+        {
+            var p = App.Ctl.Settings.Profile;
+            var newFile = await AvatarImporter.ImportAsync(source, App.Ctl.FFmpeg, "appicon");
+            if (p.AppIconPath != null && File.Exists(p.AppIconPath)) try { File.Delete(p.AppIconPath); } catch { }
+            p.AppIconFile = newFile;
+            App.Ctl.SaveProfile();
+            UpdateAppIcon();
+            AppSavedText.Text = "Bild übernommen ✓";
+        }
+        catch (Exception ex)
+        {
+            Dialog.Show(ex.Message, "App-Bild", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void RemoveAppIcon_Click(object sender, RoutedEventArgs e)
+    {
+        var p = App.Ctl.Settings.Profile;
+        try { if (p.AppIconPath != null) File.Delete(p.AppIconPath); } catch { }
+        p.AppIconFile = "";
+        App.Ctl.SaveProfile();
+        UpdateAppIcon();
+        AppSavedText.Text = "Normales Symbol ✓";
+    }
+
+    private void SaveAppName_Click(object sender, RoutedEventArgs e)
+    {
+        var p = App.Ctl.Settings.Profile;
+        p.AppName = UserProfile.CleanAppName(AppNameBox.Text);
+        AppNameBox.Text = p.AppName;
+        App.Ctl.SaveProfile();
+        AppSavedText.Text = "Gespeichert ✓";
     }
 
     private void OpenData_Click(object sender, RoutedEventArgs e) => UiHelpers.ShowInExplorer(AppPaths.DataDir);

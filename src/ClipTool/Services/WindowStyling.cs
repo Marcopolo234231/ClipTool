@@ -47,7 +47,7 @@ public static class WindowStyling
 /// <summary>Ersatz für die graue Windows-MessageBox im ClipTool-Design. Gleiche Aufrufe wie MessageBox.Show.</summary>
 public static class Dialog
 {
-    public static MessageBoxResult Show(string text) => Show(text, "ClipTool");
+    public static MessageBoxResult Show(string text) => Show(text, AppBranding.Name);
     public static MessageBoxResult Show(string text, string title) => Show(text, title, MessageBoxButton.OK);
     public static MessageBoxResult Show(string text, string title, MessageBoxButton buttons)
         => Show(text, title, buttons, MessageBoxImage.None);
