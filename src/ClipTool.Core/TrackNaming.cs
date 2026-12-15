@@ -79,6 +79,20 @@ public static class TrackNaming
         return exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? exe : null;
     }
 
+    /// <summary>
+    /// Ist Spur 1 ein Gesamtmix? Ja, wenn jede Quelle, die auf einer anderen Spur (2–6) liegt,
+    /// auch auf Spur 1 liegt. Dann wäre der Ton doppelt, wenn man Spur 1 und die anderen zusammen hört.
+    /// Liegt nur eine Quelle auf Spur 1 oder fehlt eine, ist Spur 1 eine normale Spur.
+    /// </summary>
+    public static bool IsFirstTrackMix(IReadOnlyList<ObsAudioSource> sources)
+    {
+        bool On(ObsAudioSource s, int t) => t < s.Tracks.Length && s.Tracks[t];
+        var onFirst = sources.Where(s => On(s, 0)).ToList();
+        var onOthers = sources.Where(s => s.Tracks.Skip(1).Any(t => t)).ToList();
+        if (onFirst.Count < 2 || onOthers.Count == 0) return false;
+        return onOthers.All(s => On(s, 0));
+    }
+
     /// <summary>Spurnamen 1–6 aus den OBS-Quellen bauen.</summary>
     public static List<string> Build(IReadOnlyList<ObsAudioSource> sources, int trackCount = 6)
     {

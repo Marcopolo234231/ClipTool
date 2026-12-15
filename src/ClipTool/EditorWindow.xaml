@@ -180,7 +180,7 @@
                     </ItemsControl>
                 </ScrollViewer>
                 <TextBlock x:Name="MixHint" Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"
-                           Text="Spur 1 ist der Gesamtmix von OBS und darum stumm, sonst hörst du alles doppelt. Wenn du nur Spur 1 willst, schalte die anderen stumm."/>
+                           Text="Spur 1 ist der Gesamtmix von OBS und darum stumm, sonst hörst du alles doppelt. Wenn du nur Spur 1 willst, schalte die anderen stumm. Ist Spur 1 bei dir kein Mix, schalte das in den Einstellungen unter „Tonspuren“ aus."/>
             </StackPanel>
         </Border>
 
