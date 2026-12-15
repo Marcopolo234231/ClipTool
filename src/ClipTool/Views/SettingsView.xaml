@@ -66,6 +66,14 @@
                         </DockPanel>
                         <TextBlock x:Name="ClipFolderInfo" Style="{StaticResource SubText}" Margin="0,4,0,10"/>
 
+                        <CheckBox x:Name="SortByGameCheck" Content="Clips in einen Ordner pro Spiel sortieren (z.B. „Clips\Valorant“)"/>
+                        <StackPanel Orientation="Horizontal" Margin="24,4,0,4">
+                            <Button Content="Alte Clips jetzt einsortieren" Click="SortExisting_Click"/>
+                            <TextBlock x:Name="SortExistingInfo" Style="{StaticResource SubText}" FontSize="13" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="24,0,0,10"
+                                   Text="Das Spiel erkennt ClipTool am Fenster im Vordergrund. Clips ohne erkanntes Spiel bleiben direkt im Clip-Ordner. In der Bibliothek siehst du weiterhin alle Clips zusammen."/>
+
                         <TextBlock Text="Export-Ordner (leer = Unterordner „Exportiert“ im Clip-Ordner)" Style="{StaticResource SubText}"/>
                         <DockPanel Margin="0,6,0,10">
                             <Button DockPanel.Dock="Right" Content="Wählen …" Margin="8,0,0,0" Click="BrowseExportFolder_Click"/>
@@ -155,6 +163,10 @@
                             <TextBox x:Name="DiscordMbBox" Width="70"/>
                             <TextBlock Text="MB  (ohne Nitro aktuell 10 MB, mit Nitro mehr)" Style="{StaticResource SubText}" FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
+                        <CheckBox x:Name="AutoDiscordCheck" Margin="0,10,0,0"
+                                  Content="Nach jedem Clip automatisch auf Discord-Grösse bringen und in die Zwischenablage legen"/>
+                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="24,2,0,0"
+                                   Text="Dann musst du in Discord nur noch Strg+V drücken. Das Verkleinern braucht ein paar Sekunden Rechenleistung, während du spielst. Ein Popup sagt dir, wenn es fertig ist."/>
                     </StackPanel>
                 </Border>
 

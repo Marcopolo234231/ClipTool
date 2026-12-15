@@ -113,19 +113,127 @@ public class ClipLibrary
 
     // ================= Liste =================
 
-    /// <summary>Liest alle Videos im Ordner (ohne Unterordner, damit Exporte nicht doppelt auftauchen).</summary>
-    public List<ClipInfo> Scan(string folder)
+    /// <summary>Unterordner im Clip-Ordner, die nie als Spiel-Ordner gelten (dort liegen Exporte und Bilder).</summary>
+    public static readonly string[] ReservedFolders = { "Exportiert", "Screenshots" };
+
+    private static bool IsVideo(string file)
+        => VideoExtensions.Contains(System.IO.Path.GetExtension(file), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Liest alle Videos im Ordner und in den Spiel-Unterordnern (eine Ebene tief).
+    /// "Exportiert", "Screenshots" und die Ordner in skipFolders werden ausgelassen,
+    /// damit Exporte nicht doppelt auftauchen.
+    /// </summary>
+    public List<ClipInfo> Scan(string folder, IEnumerable<string>? skipFolders = null)
     {
         var list = new List<ClipInfo>();
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return list;
 
-        foreach (var file in Directory.EnumerateFiles(folder))
+        var skip = (skipFolders ?? Enumerable.Empty<string>())
+            .Where(f => !string.IsNullOrWhiteSpace(f))
+            .Select(f => System.IO.Path.GetFullPath(f).TrimEnd('\\', '/'))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var dirs = new List<string> { folder };
+        foreach (var sub in Directory.EnumerateDirectories(folder))
         {
-            if (!VideoExtensions.Contains(System.IO.Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
-                continue;
-            list.Add(CreateInfo(file));
+            var name = System.IO.Path.GetFileName(sub);
+            if (ReservedFolders.Contains(name, StringComparer.OrdinalIgnoreCase)) continue;
+            if (name.StartsWith('.')) continue;
+            if (skip.Contains(System.IO.Path.GetFullPath(sub).TrimEnd('\\', '/'))) continue;
+            dirs.Add(sub);
+        }
+
+        foreach (var dir in dirs)
+        {
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(dir))
+                    if (IsVideo(file)) list.Add(CreateInfo(file));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
         return list.OrderByDescending(c => c.Date).ToList();
+    }
+
+    // ================= Ordner pro Spiel =================
+
+    /// <summary>Name vom Unterordner für ein Spiel. Leer = kein Spiel bekannt, Clip bleibt wo er ist.</summary>
+    public static string GameFolderName(string game)
+    {
+        var name = SanitizeFileName(game ?? "");
+        if (name == "" || name.Equals("Unbekannt", StringComparison.OrdinalIgnoreCase)) return "";
+        if (ReservedFolders.Contains(name, StringComparer.OrdinalIgnoreCase)) name += " (Spiel)";
+        return name;
+    }
+
+    /// <summary>
+    /// Verschiebt einen Clip in den Unterordner seines Spiels (root\Spiel\datei.mp4) und nimmt
+    /// Zusatz-Infos und Vorschaubild mit. Gibt den neuen Pfad zurück (oder den alten, wenn nichts zu tun war).
+    /// Wirft IOException, wenn die Datei noch benutzt wird.
+    /// </summary>
+    public string MoveToGameFolder(string path, string root)
+    {
+        var meta = GetMeta(path);
+        var folderName = GameFolderName(meta?.Game ?? "");
+        if (folderName == "" || !File.Exists(path)) return path;
+
+        var targetDir = System.IO.Path.Combine(root, folderName);
+        var currentDir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) ?? "";
+        if (string.Equals(System.IO.Path.GetFullPath(targetDir).TrimEnd('\\', '/'), currentDir.TrimEnd('\\', '/'),
+                StringComparison.OrdinalIgnoreCase))
+            return path;
+
+        Directory.CreateDirectory(targetDir);
+        var baseName = System.IO.Path.GetFileNameWithoutExtension(path);
+        var ext = System.IO.Path.GetExtension(path);
+        var newPath = System.IO.Path.Combine(targetDir, baseName + ext);
+        for (int i = 2; File.Exists(newPath); i++)
+            newPath = System.IO.Path.Combine(targetDir, $"{baseName} ({i}){ext}");
+
+        long size = new FileInfo(path).Length;
+        File.Move(path, newPath);
+
+        lock (_lock)
+        {
+            if (_meta.Remove(path, out var m))
+            {
+                _meta[newPath] = m;
+                Save();
+            }
+        }
+
+        try
+        {
+            var oldThumb = ThumbPathFor(path, size);
+            var newThumb = ThumbPathFor(newPath, size);
+            if (File.Exists(oldThumb) && !File.Exists(newThumb)) File.Move(oldThumb, newThumb);
+        }
+        catch { }
+
+        return newPath;
+    }
+
+    /// <summary>
+    /// Sortiert alle Clips, die direkt im Clip-Ordner liegen und ein bekanntes Spiel haben, in Spiel-Ordner.
+    /// Gibt zurück, wie viele verschoben wurden und bei wie vielen es nicht ging (z.B. gerade offen).
+    /// </summary>
+    public (int Moved, int Failed) SortIntoGameFolders(string root)
+    {
+        int moved = 0, failed = 0;
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return (0, 0);
+        foreach (var file in Directory.EnumerateFiles(root).Where(IsVideo).ToList())
+        {
+            if (GameFolderName(GetMeta(file)?.Game ?? "") == "") continue;
+            try
+            {
+                if (!string.Equals(MoveToGameFolder(file, root), file, StringComparison.OrdinalIgnoreCase)) moved++;
+            }
+            catch (IOException) { failed++; }
+            catch (UnauthorizedAccessException) { failed++; }
+        }
+        return (moved, failed);
     }
 
     /// <summary>Baut die Infos für eine einzelne Datei.</summary>
