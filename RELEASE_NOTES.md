@@ -1,14 +1,18 @@
-**Neu: Normale Aufnahme (Start/Stopp)**
-- Knopf „Aufnahme starten/stoppen“ in der Seitenleiste und im Tray-Menü
-- Eigener Hotkey für die Aufnahme (Einstellungen → Aufnahme, standardmässig aus)
-- Popups wie beim Clip: „Aufnahme gestartet“ mit rotem Punkt und „Aufnahme gestoppt“ mit Dauer und Spiel. Das klappt auch, wenn man die Aufnahme direkt in OBS startet
-- Solange aufgenommen wird, zeigt die Seitenleiste „Aufnahme läuft · 12:34“
-- Die fertige Aufnahme bekommt in der Bibliothek das erkannte Spiel
+**Neu: Clips pro Spiel in Ordnern**
+- Neue Clips landen automatisch in einem Unterordner mit dem Namen des Spiels (Einstellungen, standardmässig an)
+- Mit „Alte Clips jetzt einsortieren“ lassen sich bestehende Clips nachträglich sortieren
+- Die Bibliothek findet Clips auch in diesen Unterordnern
 
-**Sicherere Updates**
-- Jedes Release hat jetzt eine Prüfsumme (SHA-256). ClipTool installiert ein Update nur, wenn die Prüfsumme stimmt, damit nie eine kaputte oder fremde Datei installiert wird
-- Fehler beim Installieren eines Updates werden jetzt immer angezeigt
+**Neu: Automatisch für Discord**
+- Auf Wunsch wird jeder neue Clip direkt für Discord verkleinert und in die Zwischenablage kopiert (Einstellungen, standardmässig aus)
+- Rechtsklick in der Bibliothek → „Datei kopieren“ kopiert den Clip, um ihn überall einzufügen
+
+**Neu: Eigener App-Name und eigenes Bild**
+- Unter Profil → „App-Name und Bild“ kann man ClipTool einen eigenen Namen und ein eigenes Bild geben. Beides erscheint im Fenster und im Tray
+
+**Verbessert**
+- Editor: Vorspulen während der Wiedergabe führt nicht mehr zu Zeitlupe oder einer Ton-Schleife
+- Tonspuren: Spur 1 wird nur noch stumm geschaltet, wenn sie in OBS wirklich der Gesamtmix ist. Vorher war manchmal eine Tonspur ohne Grund stumm
 
 **Hinter den Kulissen**
-- Automatische Tests für Bibliothek, Statistik, FFmpeg und die Aufnahme-Meldungen von OBS
-- Jede Änderung wird vor dem Übernehmen auf Windows gebaut und geprüft
+- Vorbereitung für die Installation über winget
