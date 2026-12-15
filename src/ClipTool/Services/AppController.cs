@@ -281,12 +281,16 @@ public sealed class AppController : ObservableObject
         if ((!Settings.AutoTrackNamesFromObs && !force) || !Obs.IsConnected) return null;
         try
         {
-            var names = await Obs.GetTrackNamesAsync();
-            if (!names.SequenceEqual(Settings.TrackNames))
+            var sources = await Obs.GetAudioSourcesAsync();
+            var names = TrackNaming.Build(sources);
+            // Nur wenn Spur 1 wirklich alles enthält, wird sie im Editor stumm geschaltet
+            bool firstIsMix = TrackNaming.IsFirstTrackMix(sources);
+            if (!names.SequenceEqual(Settings.TrackNames) || firstIsMix != Settings.FirstTrackIsMix)
             {
                 Settings.TrackNames = names;
+                Settings.FirstTrackIsMix = firstIsMix;
                 Settings.Save();
-                Log.Write("Spurnamen aus OBS: " + string.Join(" | ", names));
+                Log.Write("Spurnamen aus OBS: " + string.Join(" | ", names) + (firstIsMix ? " (Spur 1 = Gesamtmix)" : ""));
                 SettingsChanged?.Invoke();
             }
             return names;

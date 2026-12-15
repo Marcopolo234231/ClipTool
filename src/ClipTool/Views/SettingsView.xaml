@@ -97,7 +97,7 @@
                         </StackPanel>
                         <UniformGrid x:Name="TrackGrid" Columns="3" Margin="-4,8,-4,0"/>
                         <CheckBox x:Name="FirstIsMixCheck" Margin="0,10,0,0"
-                                  Content="Spur 1 ist der Gesamtmix (im Editor stumm, damit nichts doppelt ist)"/>
+                                  Content="Spur 1 ist der Gesamtmix (im Editor stumm, damit nichts doppelt ist). Wird mit den Spurnamen aus OBS automatisch erkannt."/>
                     </StackPanel>
                 </Border>
 

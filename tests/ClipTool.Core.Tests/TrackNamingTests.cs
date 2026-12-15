@@ -44,4 +44,40 @@ public class TrackNamingTests
         };
         Assert.Equal(new[] { "Mix (alles)", "Spur 2" }, TrackNaming.Build(sources, 2));
     }
+
+    private static bool[] On(params int[] tracks) => Enumerable.Range(1, 6).Select(t => tracks.Contains(t)).ToArray();
+
+    [Fact]
+    public void Spur1_ist_Mix_wenn_alles_drauf_liegt()
+    {
+        var sources = new List<ObsAudioSource>
+        {
+            new("Desktop Audio", "wasapi_output_capture", null, On(1, 2)),
+            new("Mic/Aux", "wasapi_input_capture", null, On(1, 3)),
+        };
+        Assert.True(TrackNaming.IsFirstTrackMix(sources));
+    }
+
+    [Fact]
+    public void Spur1_ist_kein_Mix_wenn_eine_Quelle_fehlt()
+    {
+        var sources = new List<ObsAudioSource>
+        {
+            new("Desktop Audio", "wasapi_output_capture", null, On(1, 2)),
+            new("Mic/Aux", "wasapi_input_capture", null, On(1, 3)),
+            new("Discord", "wasapi_process_output_capture", null, On(4)),
+        };
+        Assert.False(TrackNaming.IsFirstTrackMix(sources));
+    }
+
+    [Fact]
+    public void Spur1_ist_kein_Mix_bei_nur_einer_Quelle()
+    {
+        var sources = new List<ObsAudioSource>
+        {
+            new("Spiel", "game_capture", null, On(1)),
+            new("Mic/Aux", "wasapi_input_capture", null, On(2)),
+        };
+        Assert.False(TrackNaming.IsFirstTrackMix(sources));
+    }
 }
