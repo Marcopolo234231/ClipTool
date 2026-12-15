@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using WinForms = System.Windows.Forms;
 
 namespace ClipTool.Services;
@@ -8,13 +9,15 @@ public sealed class TrayIcon : IDisposable
     private readonly WinForms.NotifyIcon _icon;
     private readonly WinForms.ToolStripMenuItem _replayItem;
     private readonly WinForms.ToolStripMenuItem _recordItem;
+    private string _status = "";
+    private System.Drawing.Icon? _customIcon;
 
     public TrayIcon(App app)
     {
         _icon = new WinForms.NotifyIcon
         {
             Icon = LoadIcon(),
-            Text = "ClipTool",
+            Text = AppBranding.Name,
             Visible = true,
         };
 
@@ -45,6 +48,8 @@ public sealed class TrayIcon : IDisposable
         {
             if (e.Button == WinForms.MouseButtons.Left) app.ShowMainWindow();
         };
+
+        ApplyBranding();
     }
 
     public void ShowInfo(string title, string text)
@@ -54,9 +59,55 @@ public sealed class TrayIcon : IDisposable
 
     public void SetStatus(string text)
     {
-        var t = "ClipTool – " + text;
+        _status = text;
+        UpdateText();
+    }
+
+    private void UpdateText()
+    {
+        var t = string.IsNullOrEmpty(_status) ? AppBranding.Name : AppBranding.Name + " – " + _status;
         _icon.Text = t.Length > 63 ? t[..63] : t; // Windows erlaubt max. 63 Zeichen
     }
+
+    /// <summary>Eigenen App-Namen und eigenes Bild übernehmen (oder zurück zum normalen Symbol).</summary>
+    public void ApplyBranding()
+    {
+        var old = _customIcon;
+        _customIcon = AppBranding.CustomIconPath is { } path ? IconFromImage(path) : null;
+        _icon.Icon = _customIcon ?? LoadIcon();
+        old?.Dispose();
+        UpdateText();
+    }
+
+    /// <summary>Macht aus einem PNG ein kleines Windows-Symbol für den Infobereich.</summary>
+    private static System.Drawing.Icon? IconFromImage(string path)
+    {
+        try
+        {
+            using var src = new System.Drawing.Bitmap(path);
+            using var small = new System.Drawing.Bitmap(32, 32);
+            using (var g = System.Drawing.Graphics.FromImage(small))
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.DrawImage(src, 0, 0, 32, 32);
+            }
+            var handle = small.GetHicon();
+            try
+            {
+                using var tmp = System.Drawing.Icon.FromHandle(handle);
+                return (System.Drawing.Icon)tmp.Clone(); // eigene Kopie, damit das Handle frei gegeben werden kann
+            }
+            finally { DestroyIcon(handle); }
+        }
+        catch (Exception ex)
+        {
+            ClipTool.Core.Log.Write("Eigenes App-Bild für Tray ging nicht: " + ex.Message);
+            return null;
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr handle);
 
     private static System.Drawing.Icon LoadIcon()
     {
@@ -69,5 +120,6 @@ public sealed class TrayIcon : IDisposable
     {
         _icon.Visible = false;
         _icon.Dispose();
+        _customIcon?.Dispose();
     }
 }

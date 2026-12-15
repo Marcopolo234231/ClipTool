@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:ClipTool.Controls"
         Title="Clip bearbeiten" Width="1240" Height="980" MinWidth="900" MinHeight="720"
-        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}" Icon="/Assets/app.ico"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}" Icon="{DynamicResource AppIcon}"
         WindowStartupLocation="CenterScreen">
     <Grid Margin="22,16,22,16">
         <Grid.RowDefinitions>

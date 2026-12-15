@@ -1,8 +1,8 @@
 <Window x:Class="ClipTool.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ClipTool" Width="1260" Height="820" MinWidth="900" MinHeight="560"
-        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}" Icon="/Assets/app.ico"
+        Title="{DynamicResource AppName}" Width="1260" Height="820" MinWidth="900" MinHeight="560"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}" Icon="{DynamicResource AppIcon}"
         WindowStartupLocation="CenterScreen">
     <Grid>
         <Grid.ColumnDefinitions>
@@ -15,12 +15,17 @@
             <DockPanel Margin="14">
                 <!-- Logo -->
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,2,0,18">
-                    <Border Width="34" Height="34" CornerRadius="10" Background="{DynamicResource AccentGradient}">
-                        <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="15" Foreground="White"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0"/>
-                    </Border>
+                    <Grid Width="34" Height="34">
+                        <Border x:Name="LogoDefault" CornerRadius="10" Background="{DynamicResource AccentGradient}">
+                            <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="15" Foreground="White"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                        </Border>
+                        <!-- Eigenes App-Bild (Profil → App-Name und Bild) -->
+                        <Border x:Name="LogoCustom" CornerRadius="10" Visibility="Collapsed"/>
+                    </Grid>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="ClipTool" FontSize="18" FontWeight="Bold"/>
+                        <TextBlock Text="{DynamicResource AppName}" FontSize="18" FontWeight="Bold"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="140"/>
                         <TextBlock x:Name="VersionLabel" Text="" Style="{StaticResource SubText}" FontSize="11"/>
                     </StackPanel>
                 </StackPanel>
