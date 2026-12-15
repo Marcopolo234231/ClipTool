@@ -99,6 +99,13 @@ public partial class EditorWindow : Window
     private bool _exporting;
     private string? _lastExport;
     private DateTime _lastResync = DateTime.MinValue;
+
+    // Vorspulen: Während dem Abspielen wird kurz angehalten, gesprungen und danach weitergespielt.
+    // So muss der Video-Decoder nicht im Lauf neu anfangen (das gab Zeitlupe + Ton, der sich wiederholt).
+    private readonly DispatcherTimer _resumeTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
+    private bool _seekPaused;
+    private double _seekTarget;
+    private DateTime _seekHoldUntil = DateTime.MinValue;
     private bool _ready;
 
     // Effekte
@@ -124,6 +131,7 @@ public partial class EditorWindow : Window
         Bar.StartChanged += _ => { UpdateTrimTexts(); if (Bar.Position < Bar.Start) Seek(Bar.Start); };
         Bar.EndChanged += _ => { UpdateTrimTexts(); if (Bar.Position > Bar.End) Seek(Bar.End); };
         _timer.Tick += (_, _) => OnTimer();
+        _resumeTimer.Tick += (_, _) => ResumeAfterSeek();
 
         Loaded += async (_, _) => await LoadAsync();
         PreviewKeyDown += OnKey;
@@ -234,35 +242,86 @@ public partial class EditorWindow : Window
 
     private void Play()
     {
-        var pos = Video.Position.TotalSeconds;
+        // Bar.Position statt Video.Position: Direkt nach einem Sprung meldet das Video oft noch die alte Zeit
+        var pos = Bar.Position;
         if (pos < Bar.Start || pos >= Bar.End - 0.05) pos = Bar.Start;
         Seek(pos);
-        Video.Play();
-        _audio?.Play();
+        StartPlayback();
         _playing = true;
         PlayIcon.Text = "";
     }
 
     private void Pause()
     {
+        _resumeTimer.Stop();
+        _seekPaused = false;
         Video.Pause();
         _audio?.Pause();
         _playing = false;
         PlayIcon.Text = "";
     }
 
+    private void StartPlayback()
+    {
+        _resumeTimer.Stop();
+        _seekPaused = false;
+        Video.Play();
+        _audio?.Play();
+        // Dem Video kurz Zeit geben, bis es nach dem Sprung wieder flüssig läuft
+        _seekHoldUntil = DateTime.Now.AddMilliseconds(600);
+        _lastResync = DateTime.Now;
+    }
+
     private void Seek(double t)
     {
         t = Math.Clamp(t, 0, Math.Max(0, _duration));
+
+        // Während dem Abspielen: anhalten, springen, und erst weiterspielen, wenn nicht mehr gespult wird
+        // (beim Ziehen auf der Zeitleiste kommen sonst Dutzende Sprünge pro Sekunde im laufenden Video)
+        if (_playing)
+        {
+            if (!_seekPaused)
+            {
+                Video.Pause();
+                _audio?.Pause();
+                _seekPaused = true;
+            }
+            _resumeTimer.Stop();
+            _resumeTimer.Start();
+        }
+
         Video.Position = TimeSpan.FromSeconds(t);
         if (_audio != null) _audio.Position = t;
+        _seekTarget = t;
+        _seekHoldUntil = DateTime.Now.AddMilliseconds(600);
         Bar.Position = t;
         UpdateTimeText(t);
         UpdateWaveLine(t);
     }
 
+    private void ResumeAfterSeek()
+    {
+        _resumeTimer.Stop();
+        if (!_playing || !_seekPaused) return;
+        // Beim Ziehen mit der Maus erst weiterspielen, wenn losgelassen wurde
+        if (Mouse.LeftButton == MouseButtonState.Pressed && Bar.IsMouseCaptured)
+        {
+            _resumeTimer.Start();
+            return;
+        }
+        StartPlayback();
+    }
+
     private void OnTimer()
     {
+        // Kurz nach einem Sprung ist Video.Position noch nicht verlässlich, dann das Sprungziel anzeigen
+        if (_seekPaused || DateTime.Now < _seekHoldUntil)
+        {
+            if (_seekPaused) return;
+            var vp = Video.Position.TotalSeconds;
+            if (Math.Abs(vp - _seekTarget) > 1.0) return;
+        }
+
         var pos = Video.Position.TotalSeconds;
         if (_playing)
         {
@@ -274,14 +333,20 @@ public partial class EditorWindow : Window
                 return;
             }
 
-            // Ton und Bild synchron halten
-            if (_audio != null && (DateTime.Now - _lastResync).TotalMilliseconds > 500)
+            // Ton und Bild synchron halten. Der Ton ist die verlässliche Uhr: Hinkt das Bild hinterher,
+            // wird das Bild nachgezogen. Früher wurde der Ton zurückgesetzt, dann wiederholte er sich
+            // in einer Schleife, solange das Video nach dem Vorspulen langsam lief.
+            if (_audio != null && DateTime.Now >= _seekHoldUntil && (DateTime.Now - _lastResync).TotalMilliseconds > 1500)
             {
-                var drift = _audio.Position - _audio.LatencySeconds - pos;
-                if (Math.Abs(drift) > 0.25)
+                var heard = _audio.Position - _audio.LatencySeconds;
+                if (Math.Abs(heard - pos) > 0.3)
                 {
-                    _audio.Position = pos + _audio.LatencySeconds;
+                    var target = Math.Clamp(heard, 0, Math.Max(0, _duration));
+                    Video.Position = TimeSpan.FromSeconds(target);
+                    _seekTarget = target;
+                    _seekHoldUntil = DateTime.Now.AddMilliseconds(600);
                     _lastResync = DateTime.Now;
+                    pos = target;
                 }
             }
         }
@@ -654,6 +719,7 @@ public partial class EditorWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _timer.Stop();
+        _resumeTimer.Stop();
         _audio?.Dispose();
         _audio = null;
         Video.Stop();
