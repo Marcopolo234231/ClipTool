@@ -15,16 +15,19 @@ public static class AvatarImporter
         "Bilder|*.png;*.jpg;*.jpeg;*.jpe;*.jfif;*.bmp;*.gif;*.webp;*.tif;*.tiff;*.ico;*.heic;*.heif;*.avif;*.jxr;*.wdp|Alle Dateien|*.*";
 
     private const int Size = 256;
+    private const int MaxLogoSize = 1024;
 
     /// <summary>Gibt den neuen Dateinamen (im Datenordner) zurück. Wirft eine Exception, wenn das Format nicht geht.</summary>
     /// <param name="prefix">Anfang des Dateinamens, z.B. "avatar" oder "appicon".</param>
-    public static async Task<string> ImportAsync(string source, FFmpegService ff, string prefix = "avatar")
+    /// <param name="keepShape">true = nicht quadratisch zuschneiden, Durchsichtiges behalten und nur
+    /// verkleinern, wenn es grösser als 1024 px ist (für Logos).</param>
+    public static async Task<string> ImportAsync(string source, FFmpegService ff, string prefix = "avatar", bool keepShape = false)
     {
         var file = $"{prefix}_{DateTime.Now:yyyyMMddHHmmss}.png";
         var dest = Path.Combine(AppPaths.DataDir, file);
 
-        if (TryWithWindows(source, dest)) return file;
-        if (ff.IsAvailable && await TryWithFfmpeg(ff, source, dest)) return file;
+        if (TryWithWindows(source, dest, keepShape)) return file;
+        if (ff.IsAvailable && await TryWithFfmpeg(ff, source, dest, keepShape)) return file;
 
         var ext = Path.GetExtension(source).ToLowerInvariant();
         var tip = ext is ".heic" or ".heif"
@@ -35,7 +38,7 @@ public static class AvatarImporter
         throw new Exception("Dieses Bild konnte nicht gelesen werden. " + tip);
     }
 
-    private static bool TryWithWindows(string source, string dest)
+    private static bool TryWithWindows(string source, string dest, bool keepShape)
     {
         try
         {
@@ -59,15 +62,22 @@ public static class AvatarImporter
             double angle = orientation switch { 3 => 180, 6 => 90, 8 => 270, _ => 0 };
             if (angle != 0) img = new TransformedBitmap(img, new RotateTransform(angle));
 
+            if (keepShape)
+            {
+                int longest = Math.Max(img.PixelWidth, img.PixelHeight);
+                if (longest > MaxLogoSize)
+                    img = new TransformedBitmap(img, new ScaleTransform((double)MaxLogoSize / longest, (double)MaxLogoSize / longest));
+                SavePng(img, dest);
+                return true;
+            }
+
             // Quadrat aus der Mitte
             int side = Math.Min(img.PixelWidth, img.PixelHeight);
             img = new CroppedBitmap(img, new Int32Rect((img.PixelWidth - side) / 2, (img.PixelHeight - side) / 2, side, side));
             if (side != Size)
                 img = new TransformedBitmap(img, new ScaleTransform((double)Size / side, (double)Size / side));
 
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(img));
-            using (var outFs = File.Create(dest)) encoder.Save(outFs);
+            SavePng(img, dest);
             return true;
         }
         catch (Exception ex)
@@ -78,7 +88,15 @@ public static class AvatarImporter
         }
     }
 
-    private static async Task<bool> TryWithFfmpeg(FFmpegService ff, string source, string dest)
+    private static void SavePng(BitmapSource img, string dest)
+    {
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(img));
+        using var outFs = File.Create(dest);
+        encoder.Save(outFs);
+    }
+
+    private static async Task<bool> TryWithFfmpeg(FFmpegService ff, string source, string dest, bool keepShape)
     {
         try
         {
@@ -87,7 +105,10 @@ public static class AvatarImporter
             var (code, _, err) = await FFmpegService.RunAsync(exe, new[]
             {
                 "-hide_banner", "-loglevel", "error", "-y", "-i", source, "-frames:v", "1",
-                "-vf", $"crop=w='min(iw,ih)':h='min(iw,ih)',scale={Size}:{Size}:flags=lanczos", dest,
+                "-vf", keepShape
+                    ? $"scale='min({MaxLogoSize},iw)':'min({MaxLogoSize},ih)':force_original_aspect_ratio=decrease:flags=lanczos"
+                    : $"crop=w='min(iw,ih)':h='min(iw,ih)',scale={Size}:{Size}:flags=lanczos",
+                dest,
             }, null, CancellationToken.None);
             if (code == 0 && File.Exists(dest)) return true;
             Log.Write("Profilbild mit FFmpeg ging nicht: " + err.Trim());
