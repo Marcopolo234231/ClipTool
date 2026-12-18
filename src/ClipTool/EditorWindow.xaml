@@ -43,6 +43,7 @@
                     <Border x:Name="CropFrame" BorderBrush="White" BorderThickness="2" Background="#01FFFFFF"
                             Cursor="SizeWE" Visibility="Collapsed" ToolTip="Ziehen, um den Ausschnitt zu verschieben"
                             MouseLeftButtonDown="Crop_MouseDown" MouseMove="Crop_MouseMove" MouseLeftButtonUp="Crop_MouseUp"/>
+                    <Image x:Name="PreviewLogo" Visibility="Collapsed" IsHitTestVisible="False" Stretch="Uniform"/>
                     <TextBlock x:Name="PreviewText" Foreground="White" FontFamily="Segoe UI" FontWeight="Black"
                                Visibility="Collapsed" IsHitTestVisible="False">
                         <TextBlock.Effect>
@@ -95,6 +96,17 @@
                 <TextBlock Text="Länge" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="22,0,0,0"/>
                 <TextBlock x:Name="LengthText" Text="0.0 s" FontFamily="Consolas" Margin="6,0,8,0" VerticalAlignment="Center"/>
                 <Button Content="Zurücksetzen" Padding="8,3" FontSize="12" Click="ResetTrim_Click" Margin="8,0,0,0"/>
+                <TextBlock Text="Bild" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="22,0,0,0"/>
+                <Button Padding="8,3" FontSize="12" Click="FrameBack_Click" Margin="6,0,0,0"
+                        ToolTip="Ein Bild zurück (Taste , oder Strg+Links)">
+                    <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                </Button>
+                <Button Padding="8,3" FontSize="12" Click="FrameForward_Click" Margin="4,0,0,0"
+                        ToolTip="Ein Bild vor (Taste . oder Strg+Rechts)">
+                    <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                </Button>
+                <TextBlock x:Name="FrameText" Text="" FontFamily="Consolas" Margin="8,0,0,0" VerticalAlignment="Center"
+                           ToolTip="Aktuelles Bild / alle Bilder im Clip"/>
             </StackPanel>
 
             <WrapPanel Margin="0,8,0,0">
@@ -130,6 +142,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Margin="0,0,30,0">
@@ -149,6 +162,30 @@
                         <RadioButton x:Name="SizeSmall" Style="{StaticResource Chip}" Content="Klein" GroupName="TextSize" Checked="Effects_Changed"/>
                         <RadioButton x:Name="SizeMedium" Style="{StaticResource Chip}" Content="Mittel" GroupName="TextSize" IsChecked="True" Checked="Effects_Changed"/>
                         <RadioButton x:Name="SizeLarge" Style="{StaticResource Chip}" Content="Gross" GroupName="TextSize" Checked="Effects_Changed"/>
+                    </WrapPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Margin="30,0,0,0" Width="300">
+                    <CheckBox x:Name="LogoCheck" Content="Logo / Wasserzeichen" FontWeight="SemiBold"
+                              Checked="Logo_Changed" Unchecked="Logo_Changed"
+                              ToolTip="Dein eigenes Bild kommt in eine Ecke vom exportierten Video (auch bei GIF und Discord)"/>
+                    <StackPanel Orientation="Horizontal" Margin="20,5,0,0">
+                        <Button Content="Bild wählen …" Padding="8,3" FontSize="12" Click="ChooseLogo_Click"
+                                ToolTip="Am besten ein PNG mit durchsichtigem Hintergrund"/>
+                        <Button x:Name="RemoveLogoButton" Content="Entfernen" Padding="8,3" FontSize="12" Margin="6,0,0,0"
+                                Click="RemoveLogo_Click" Visibility="Collapsed"/>
+                        <TextBlock x:Name="LogoInfo" Text="Noch kein Bild" Style="{StaticResource SubText}" Margin="8,0,0,0"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="110"/>
+                    </StackPanel>
+                    <WrapPanel x:Name="LogoOptions" Margin="20,6,0,0">
+                        <RadioButton x:Name="LogoTL" Style="{StaticResource Chip}" Content="↖" GroupName="LogoPos" ToolTip="Oben links" Checked="Logo_Changed"/>
+                        <RadioButton x:Name="LogoTR" Style="{StaticResource Chip}" Content="↗" GroupName="LogoPos" ToolTip="Oben rechts" Checked="Logo_Changed"/>
+                        <RadioButton x:Name="LogoBL" Style="{StaticResource Chip}" Content="↙" GroupName="LogoPos" ToolTip="Unten links" Checked="Logo_Changed"/>
+                        <RadioButton x:Name="LogoBR" Style="{StaticResource Chip}" Content="↘" GroupName="LogoPos" ToolTip="Unten rechts" IsChecked="True" Checked="Logo_Changed"/>
+                        <Border Width="10"/>
+                        <RadioButton x:Name="LogoSmall" Style="{StaticResource Chip}" Content="Klein" GroupName="LogoSize" Checked="Logo_Changed"/>
+                        <RadioButton x:Name="LogoMedium" Style="{StaticResource Chip}" Content="Mittel" GroupName="LogoSize" IsChecked="True" Checked="Logo_Changed"/>
+                        <RadioButton x:Name="LogoLarge" Style="{StaticResource Chip}" Content="Gross" GroupName="LogoSize" Checked="Logo_Changed"/>
                     </WrapPanel>
                 </StackPanel>
             </Grid>
@@ -203,6 +240,13 @@
         <!-- Export -->
         <DockPanel Grid.Row="6" Margin="0,12,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="ExportGifButton" Click="ExportGif_Click" Margin="0,0,8,0" IsEnabled="False"
+                        ToolTip="Als animiertes GIF speichern (ohne Ton, kleiner, läuft endlos)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Als GIF" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="ExportAudioButton" Click="ExportAudio_Click" Margin="0,0,8,0" IsEnabled="False"
                         ToolTip="Nur den Ton als MP3 speichern (mit deinen Lautstärken, ohne Video)">
                     <StackPanel Orientation="Horizontal">

@@ -6,9 +6,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ClipTool.Core;
 using ClipTool.Services;
+using Microsoft.Win32;
 
 namespace ClipTool;
 
@@ -119,6 +121,9 @@ public partial class EditorWindow : Window
     // Tonwellen
     private readonly List<ClipTool.Controls.WaveformView> _waves = new();
 
+    // Logo: Einstellungen werden beim Öffnen geladen; solange das läuft, nichts speichern
+    private bool _loadingLogo;
+
     public EditorWindow(ClipInfo clip)
     {
         InitializeComponent();
@@ -135,6 +140,7 @@ public partial class EditorWindow : Window
         _timer.Tick += (_, _) => OnTimer();
         _resumeTimer.Tick += (_, _) => ResumeAfterSeek();
 
+        LoadLogoSettings();
         Loaded += async (_, _) => await LoadAsync();
         PreviewKeyDown += OnKey;
     }
@@ -368,7 +374,32 @@ public partial class EditorWindow : Window
     }
 
     private void UpdateTimeText(double pos)
-        => TimeText.Text = $"{UiHelpers.FormatTime(pos, true)} / {UiHelpers.FormatTime(_duration)}";
+    {
+        TimeText.Text = $"{UiHelpers.FormatTime(pos, true)} / {UiHelpers.FormatTime(_duration)}";
+        if (_probe is { Fps: > 0 } p)
+            FrameText.Text = $"{FrameIndex(pos) + 1} / {Math.Max(1, (int)Math.Round(_duration * p.Fps))}";
+    }
+
+    // ================= Bild für Bild =================
+
+    private double Fps => _probe is { Fps: > 0 } p ? p.Fps : 30;
+
+    /// <summary>Welches Bild gerade gezeigt wird (ab 0). Kleine Toleranz, weil Zeiten nie ganz genau sind.</summary>
+    private int FrameIndex(double pos) => Math.Max(0, (int)Math.Floor(pos * Fps + 0.01));
+
+    /// <summary>Ein (oder mehrere) Bilder vor oder zurück. Hält das Abspielen an.</summary>
+    private void StepFrames(int count)
+    {
+        if (!_ready) return;
+        if (_playing) Pause();
+        var max = Math.Max(0, (int)Math.Floor(_duration * Fps) - 1);
+        var target = Math.Clamp(FrameIndex(Bar.Position) + count, 0, max);
+        // Mitte vom Bild anpeilen, dann zeigt der Player sicher genau dieses Bild
+        Seek(Math.Min(_duration, (target + 0.5) / Fps));
+    }
+
+    private void FrameBack_Click(object sender, RoutedEventArgs e) => StepFrames(-1);
+    private void FrameForward_Click(object sender, RoutedEventArgs e) => StepFrames(1);
 
     private void UpdateTrimTexts()
     {
@@ -394,6 +425,10 @@ public partial class EditorWindow : Window
             case Key.A: RangeStartHere_Click(this, new RoutedEventArgs()); e.Handled = true; break;
             case Key.B: RangeEndHere_Click(this, new RoutedEventArgs()); e.Handled = true; break;
             case Key.Delete: ApplyRange(EditRange.Cut); e.Handled = true; break;
+            case Key.OemComma: StepFrames(-1); e.Handled = true; break;
+            case Key.OemPeriod: StepFrames(1); e.Handled = true; break;
+            case Key.Left when Keyboard.Modifiers == ModifierKeys.Control: StepFrames(-1); e.Handled = true; break;
+            case Key.Right when Keyboard.Modifiers == ModifierKeys.Control: StepFrames(1); e.Handled = true; break;
             case Key.Left: Seek(Bar.Position - (Keyboard.Modifiers == ModifierKeys.Shift ? 5 : 1)); e.Handled = true; break;
             case Key.Right: Seek(Bar.Position + (Keyboard.Modifiers == ModifierKeys.Shift ? 5 : 1)); e.Handled = true; break;
         }
@@ -638,6 +673,8 @@ public partial class EditorWindow : Window
         }
         CropFrame.Visibility = DimLeft.Visibility = DimRight.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
 
+        UpdateLogoPreview(vertical ? CropRect(v) : v, vertical);
+
         // Text-Vorschau: gleiche Grösse wie im Export, nur verkleinert
         var text = OverlayTextBox.Text.Trim();
         if (text == "")
@@ -702,21 +739,168 @@ public partial class EditorWindow : Window
         e.Handled = true;
     }
 
+    // ================= Logo / Wasserzeichen =================
+
+    private WatermarkCorner LogoCorner => LogoTL.IsChecked == true ? WatermarkCorner.TopLeft
+        : LogoTR.IsChecked == true ? WatermarkCorner.TopRight
+        : LogoBL.IsChecked == true ? WatermarkCorner.BottomLeft
+        : WatermarkCorner.BottomRight;
+
+    private double LogoSizePercent => LogoSmall.IsChecked == true ? 10 : LogoLarge.IsChecked == true ? 22 : 15;
+
+    /// <summary>Logo-Pfad, wenn es eingeschaltet ist und die Datei existiert, sonst null.</summary>
+    private string? ActiveLogoPath
+        => LogoCheck.IsChecked == true && App.Ctl.Settings.WatermarkPath is { } p && File.Exists(p) ? p : null;
+
+    private void LoadLogoSettings()
+    {
+        _loadingLogo = true;
+        var s = App.Ctl.Settings;
+        LogoCheck.IsChecked = s.WatermarkEnabled && s.WatermarkPath is { } p && File.Exists(p);
+        (s.WatermarkCorner switch
+        {
+            WatermarkCorner.TopLeft => LogoTL,
+            WatermarkCorner.TopRight => LogoTR,
+            WatermarkCorner.BottomLeft => LogoBL,
+            _ => LogoBR,
+        }).IsChecked = true;
+        (s.WatermarkSizePercent <= 12 ? LogoSmall : s.WatermarkSizePercent >= 19 ? LogoLarge : LogoMedium).IsChecked = true;
+        _loadingLogo = false;
+        UpdateLogoUi();
+    }
+
+    private void UpdateLogoUi()
+    {
+        var path = App.Ctl.Settings.WatermarkPath;
+        bool has = path != null && File.Exists(path);
+        LogoInfo.Text = has ? "Bild gewählt" : "Noch kein Bild";
+        RemoveLogoButton.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+        LogoOptions.IsEnabled = LogoCheck.IsChecked == true;
+        PreviewLogo.Source = has ? UiHelpers.LoadImage(path, 512) : null;
+    }
+
+    private void Logo_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingLogo || !IsInitialized) return;
+        // Ohne Bild einschalten → gleich eins wählen lassen
+        if (sender == LogoCheck && LogoCheck.IsChecked == true && ActiveLogoPath == null)
+        {
+            ChooseLogo_Click(this, new RoutedEventArgs());
+            return;
+        }
+        SaveLogoSettings();
+        UpdateLogoUi();
+        if (_ready) UpdateOverlay();
+    }
+
+    private void SaveLogoSettings()
+    {
+        var s = App.Ctl.Settings;
+        s.WatermarkEnabled = LogoCheck.IsChecked == true;
+        s.WatermarkCorner = LogoCorner;
+        s.WatermarkSizePercent = LogoSizePercent;
+        s.Save();
+    }
+
+    private async void ChooseLogo_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Title = "Logo wählen (am besten PNG mit durchsichtigem Hintergrund)", Filter = AvatarImporter.FileFilter };
+        if (dlg.ShowDialog(this) != true)
+        {
+            // Abgebrochen und es gibt noch kein Bild → Häkchen wieder weg
+            if (ActiveLogoPath == null) { _loadingLogo = true; LogoCheck.IsChecked = false; _loadingLogo = false; }
+            SaveLogoSettings();
+            UpdateLogoUi();
+            return;
+        }
+        try
+        {
+            var s = App.Ctl.Settings;
+            var newFile = await AvatarImporter.ImportAsync(dlg.FileName, App.Ctl.FFmpeg, "logo", keepShape: true);
+            if (s.WatermarkPath is { } old && File.Exists(old)) try { File.Delete(old); } catch { }
+            s.WatermarkFile = newFile;
+            _loadingLogo = true;
+            LogoCheck.IsChecked = true;
+            _loadingLogo = false;
+            SaveLogoSettings();
+        }
+        catch (Exception ex)
+        {
+            Dialog.Show(ex.Message, "Logo", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (ActiveLogoPath == null) { _loadingLogo = true; LogoCheck.IsChecked = false; _loadingLogo = false; }
+        }
+        UpdateLogoUi();
+        if (_ready) UpdateOverlay();
+    }
+
+    private void RemoveLogo_Click(object sender, RoutedEventArgs e)
+    {
+        var s = App.Ctl.Settings;
+        if (s.WatermarkPath is { } p) try { File.Delete(p); } catch { }
+        s.WatermarkFile = "";
+        _loadingLogo = true;
+        LogoCheck.IsChecked = false;
+        _loadingLogo = false;
+        SaveLogoSettings();
+        UpdateLogoUi();
+        if (_ready) UpdateOverlay();
+    }
+
+    /// <summary>Logo in der Vorschau an die gleiche Stelle und in der gleichen Grösse wie im Export.</summary>
+    private void UpdateLogoPreview(Rect area, bool vertical)
+    {
+        if (_probe == null || ActiveLogoPath == null || PreviewLogo.Source is not BitmapSource img || img.PixelWidth <= 0)
+        {
+            PreviewLogo.Visibility = Visibility.Collapsed;
+            return;
+        }
+        int outW = vertical ? 1080 : _probe.Width, outH = vertical ? 1920 : _probe.Height;
+        var scale = area.Width / outW;
+        var w = FFmpegService.WatermarkWidth(LogoSizePercent, outW) * scale;
+        var h = w * img.PixelHeight / img.PixelWidth;
+        var m = FFmpegService.WatermarkMargin(outW, outH) * scale;
+        var corner = LogoCorner;
+        double x = corner is WatermarkCorner.TopLeft or WatermarkCorner.BottomLeft ? area.X + m : area.Right - w - m;
+        double y = corner is WatermarkCorner.TopLeft or WatermarkCorner.TopRight ? area.Y + m : area.Bottom - h - m;
+        PreviewLogo.Width = w;
+        PreviewLogo.Height = h;
+        PreviewLogo.Opacity = App.Ctl.Settings.WatermarkOpacityPercent / 100;
+        Canvas.SetLeft(PreviewLogo, x);
+        Canvas.SetTop(PreviewLogo, y);
+        PreviewLogo.Visibility = Visibility.Visible;
+    }
+
     // ================= Export =================
 
     private void SetExportButtons(bool enabled)
-        => ExportMixButton.IsEnabled = ExportSeparateButton.IsEnabled = ExportAudioButton.IsEnabled = ExportDiscordButton.IsEnabled = enabled;
+        => ExportMixButton.IsEnabled = ExportSeparateButton.IsEnabled = ExportAudioButton.IsEnabled =
+           ExportDiscordButton.IsEnabled = ExportGifButton.IsEnabled = enabled;
 
     private async void ExportMix_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.Mixed, false);
     private async void ExportSeparate_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.Separate, false);
     private async void ExportAudio_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.AudioOnly, false);
     private async void ExportDiscord_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.Mixed, true);
+    private async void ExportGif_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.Gif, false);
 
     private async Task ExportAsync(ExportMode mode, bool forDiscord)
     {
         if (_exporting) return;
+        bool gif = mode == ExportMode.Gif;
         var active = _tracks.Where(t => !t.Muted && t.Volume > 0).ToList();
-        if (active.Count == 0)
+        if (gif)
+        {
+            // GIFs werden schnell riesig, darum bei langen Ausschnitten nachfragen
+            var len = FFmpegService.OutputDuration(new ExportRequest
+            {
+                InputPath = "", OutputPath = "", Start = Bar.Start, End = Bar.End,
+                Tracks = Array.Empty<ExportTrack>(), Ranges = _ranges.ToList(),
+            });
+            if (len > 20 && Dialog.Show($"Das GIF wird {len:0} Sekunden lang und damit ziemlich gross. " +
+                                        "Am besten kürzt du es mit Start/Ende auf ein paar Sekunden. Trotzdem machen?",
+                    "GIF", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+        }
+        else if (active.Count == 0)
         {
             if (mode == ExportMode.AudioOnly)
             {
@@ -734,11 +918,15 @@ public partial class EditorWindow : Window
         OpenExportButton.Visibility = Visibility.Collapsed;
         ExportProgress.Visibility = Visibility.Visible;
         ExportProgress.Value = 0;
-        ExportStatus.Text = forDiscord ? "Mache Discord-Version …" : "Exportiere …";
+        var busyText = forDiscord ? "Mache Discord-Version … " : gif ? "Mache GIF … " : "Exportiere … ";
+        ExportStatus.Text = busyText;
 
         var name = Path.GetFileNameWithoutExtension(_clip.Path);
-        var kind = forDiscord ? "discord" : mode switch { ExportMode.Separate => "spuren", ExportMode.AudioOnly => "ton", _ => "mix" };
-        var ext = mode == ExportMode.AudioOnly ? ".mp3" : ".mp4";
+        var kind = forDiscord ? "discord" : mode switch
+        {
+            ExportMode.Separate => "spuren", ExportMode.AudioOnly => "ton", ExportMode.Gif => "gif", _ => "mix",
+        };
+        var ext = mode switch { ExportMode.AudioOnly => ".mp3", ExportMode.Gif => ".gif", _ => ".mp4" };
         var file = $"{name}_{kind}_{DateTime.Now:HHmmss}{ext}";
         var output = Path.Combine(App.Ctl.ExportFolder, file);
 
@@ -757,6 +945,12 @@ public partial class EditorWindow : Window
             TextPos = TextPos,
             TextSize = TextSizeSel,
             TargetSizeMB = forDiscord ? App.Ctl.Settings.DiscordLimitMB : null,
+            WatermarkPath = mode == ExportMode.AudioOnly ? null : ActiveLogoPath,
+            WatermarkCorner = LogoCorner,
+            WatermarkSizePercent = LogoSizePercent,
+            WatermarkOpacity = Math.Clamp(App.Ctl.Settings.WatermarkOpacityPercent, 5, 100) / 100,
+            GifFps = App.Ctl.Settings.GifFps,
+            GifMaxHeight = App.Ctl.Settings.GifHeight,
         };
 
         try
@@ -764,7 +958,7 @@ public partial class EditorWindow : Window
             var progress = new Progress<double>(p =>
             {
                 ExportProgress.Value = p;
-                ExportStatus.Text = (forDiscord ? "Mache Discord-Version … " : "Exportiere … ") + p.ToString("P0");
+                ExportStatus.Text = busyText + p.ToString("P0");
             });
             await App.Ctl.FFmpeg.ExportAsync(req, progress);
             _lastExport = output;
@@ -775,6 +969,11 @@ public partial class EditorWindow : Window
                 ClipboardHelper.CopyFile(output);
                 var mb = new FileInfo(output).Length / 1_000_000.0;
                 ExportStatus.Text = $"Kopiert ({mb:0.0} MB)! In Discord einfach Strg+V drücken.";
+            }
+            else if (gif)
+            {
+                var mb = new FileInfo(output).Length / 1_000_000.0;
+                ExportStatus.Text = $"Fertig: {file} ({mb:0.0} MB)";
             }
             else ExportStatus.Text = "Fertig: " + file;
         }

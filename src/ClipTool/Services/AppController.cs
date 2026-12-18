@@ -404,6 +404,11 @@ public sealed class AppController : ObservableObject
             End = probe.Duration,
             Tracks = tracks,
             TargetSizeMB = Settings.DiscordLimitMB,
+            // Logo auch hier, wenn es im Editor eingeschaltet ist
+            WatermarkPath = Settings.WatermarkEnabled ? Settings.WatermarkPath : null,
+            WatermarkCorner = Settings.WatermarkCorner,
+            WatermarkSizePercent = Settings.WatermarkSizePercent,
+            WatermarkOpacity = Math.Clamp(Settings.WatermarkOpacityPercent, 5, 100) / 100,
         }, progress);
         ClipboardHelper.CopyFile(output);
         return output;

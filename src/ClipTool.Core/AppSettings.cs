@@ -54,6 +54,25 @@ public class AppSettings
     /// <summary>Nach jedem Clip automatisch eine Discord-Version machen und in die Zwischenablage legen.</summary>
     public bool AutoDiscordAfterClip { get; set; } = false;
 
+    // ---------- Logo / Wasserzeichen ----------
+    /// <summary>Eigenes Logo auf exportierte Videos legen (standardmässig aus).</summary>
+    public bool WatermarkEnabled { get; set; } = false;
+    /// <summary>Dateiname vom Logo in %AppData%\ClipTool (leer = keins gewählt).</summary>
+    public string WatermarkFile { get; set; } = "";
+    public WatermarkCorner WatermarkCorner { get; set; } = WatermarkCorner.BottomRight;
+    /// <summary>Breite vom Logo in Prozent der Videobreite.</summary>
+    public double WatermarkSizePercent { get; set; } = 15;
+    /// <summary>Deckkraft in Prozent (100 = gar nicht durchsichtig).</summary>
+    public double WatermarkOpacityPercent { get; set; } = 85;
+
+    public string? WatermarkPath => string.IsNullOrEmpty(WatermarkFile) ? null : Path.Combine(AppPaths.DataDir, WatermarkFile);
+
+    // ---------- GIF ----------
+    /// <summary>Höhe von GIFs in Pixeln (bei Hochformat die Breite). Kleiner = kleinere Datei.</summary>
+    public int GifHeight { get; set; } = 480;
+    /// <summary>Bilder pro Sekunde in GIFs.</summary>
+    public int GifFps { get; set; } = 15;
+
     // ---------- Windows ----------
     public bool StartWithWindows { get; set; } = false;
     public bool StartMinimized { get; set; } = false;
