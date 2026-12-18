@@ -38,6 +38,7 @@ Danach öffnet ClipTool OBS automatisch im Hintergrund und startet den Replay-Pu
 - **Hintergrund:** Läuft im Tray (unten rechts). Das X versteckt nur das Fenster, Beenden geht per Rechtsklick auf das Symbol. Optional startet es mit Windows.
 - **Popup:** Wenn du einen Clip speicherst, erscheint oben links „Clip gespeichert“ mit dem Spielnamen. Das Popup ist für Aufnahmen unsichtbar, landet also nicht im nächsten Clip. Bei Spielen im exklusiven Vollbild kann Windows keine Popups zeigen, darum dort „Randlos“ einstellen.
 - **Bibliothek:** Clips mit Vorschaubild, Spiel, Datum, Länge und Anzahl Spuren. Filter nach Spiel, Sammlung oder Favoriten. Rechtsklick: Bearbeiten, Umbenennen, Favorit, Sammlungen, Für Discord kopieren, In den Papierkorb.
+- **Highlight-Video:** In der Bibliothek mehrere Clips auswählen und „Zusammenfügen“. Reihenfolge mit Pfeilen ändern, auf Wunsch weiche Übergänge (0.5 s). Der Ton kommt mit.
 - **Editor:** Zuschneiden, Lautstärke pro Spur mit Regler (0–400 %) und %-Feld ohne Obergrenze, Stumm-Knopf. Dazu Effekte: Hochformat 9:16 für TikTok/Shorts, Text auf dem Video. Tempo für beliebig viele Teile (25 % bis 200 %, mit Ton) und Teile rausschneiden (in der Vorschau übersprungen).
 - **Export:** MP4 mit gemischtem Ton (zum Teilen), MP4 mit getrennten Spuren (für Premiere/DaVinci), nur Ton als MP3, und „Für Discord“ (wird so klein gerechnet, dass es unters Upload-Limit passt, und landet direkt in der Zwischenablage → in Discord Strg+V).
 - **Screenshots:** Per Hotkey (Standard F9), OBS speichert ein Bild der aktuellen Szene.
