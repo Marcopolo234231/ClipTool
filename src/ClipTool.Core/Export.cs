@@ -41,6 +41,12 @@ public class ExportRequest
     /// <summary>0.5 = halb so schnell, 0.25 = viertel so schnell.</summary>
     public double SlowFactor { get; init; } = 0.5;
 
+    /// <summary>
+    /// Mehrere Bereiche mit eigenem Tempo oder zum Rausschneiden (Zeiten im Original).
+    /// Wenn gesetzt, gilt das statt SlowMotion.
+    /// </summary>
+    public IReadOnlyList<EditRange>? Ranges { get; init; }
+
     /// <summary>Text auf dem Video (leer = kein Text).</summary>
     public string? Text { get; init; }
     public TextPosition TextPos { get; init; } = TextPosition.Bottom;
@@ -70,26 +76,43 @@ public class ExportPlan
 
 public partial class FFmpegService
 {
+    /// <summary>
+    /// Teilt den Ausschnitt in Stücke mit eigenem Tempo. Rausgeschnittene Teile fehlen.
+    /// Leere Liste = alles wurde rausgeschnitten.
+    /// </summary>
     public static List<ExportSegment> GetSegments(ExportRequest req)
     {
-        var len = Math.Max(0.1, req.End - req.Start);
-        if (!req.SlowMotion || req.SlowFactor >= 1 || req.SlowFactor <= 0)
-            return new() { new(0, len, 1) };
+        // Gleich wie in BuildExportArgs: Start nie negativ, mindestens 0.1 s lang
+        var start = Math.Max(0, req.Start);
+        var len = Math.Max(start + 0.1, req.End) - start;
 
-        var a = Math.Clamp(req.SlowStart - req.Start, 0, len);
-        var b = Math.Clamp(req.SlowEnd - req.Start, 0, len);
-        if (b - a < 0.05) return new() { new(0, len, 1) };
+        IEnumerable<EditRange> ranges = req.Ranges ?? Array.Empty<EditRange>();
+        if (req.Ranges == null && req.SlowMotion && req.SlowFactor > 0 && req.SlowFactor < 1)
+            ranges = new[] { new EditRange(req.SlowStart, req.SlowEnd, req.SlowFactor) };
+
+        // Relativ zum Start und auf den Ausschnitt begrenzt
+        var rel = EditRanges.Normalize(ranges
+            .Select(r => new EditRange(
+                Math.Clamp(Math.Min(r.Start, r.End) - start, 0, len),
+                Math.Clamp(Math.Max(r.Start, r.End) - start, 0, len),
+                r.Factor))
+            .Where(r => r.Length >= EditRanges.MinLength));
 
         var list = new List<ExportSegment>();
-        if (a > 0.05) list.Add(new(0, a, 1));
-        list.Add(new(a, b, req.SlowFactor));
-        if (len - b > 0.05) list.Add(new(b, len, 1));
+        double cursor = 0;
+        foreach (var r in rel)
+        {
+            if (r.Start - cursor >= EditRanges.MinLength) list.Add(new(cursor, r.Start, 1));
+            if (!r.IsCut) list.Add(new(r.Start, r.End, r.Factor));
+            cursor = r.End;
+        }
+        if (len - cursor >= EditRanges.MinLength) list.Add(new(cursor, len, 1));
         return list;
     }
 
-    public static double OutputDuration(ExportRequest req) => GetSegments(req).Sum(s => s.OutputLength);
+    public static double OutputDuration(ExportRequest req) => Math.Max(0.1, GetSegments(req).Sum(s => s.OutputLength));
 
-    /// <summary>atempo geht nur bis 0.5, darum bei 0.25 zweimal hintereinander.</summary>
+    /// <summary>atempo geht (bei älteren FFmpeg) nur von 0.5 bis 2, darum bei 0.25 zweimal hintereinander.</summary>
     private static string Atempo(double f)
     {
         var parts = new List<string>();
@@ -97,6 +120,11 @@ public partial class FFmpegService
         {
             parts.Add("atempo=0.5");
             f /= 0.5;
+        }
+        while (f > 2 + 1e-9)
+        {
+            parts.Add("atempo=2");
+            f /= 2;
         }
         if (Math.Abs(f - 1) > 1e-9) parts.Add("atempo=" + f.ToString("0.####", CultureInfo.InvariantCulture));
         return string.Join(",", parts);
@@ -156,7 +184,11 @@ public partial class FFmpegService
         var start = Math.Max(0, req.Start);
         var end = Math.Max(start + 0.1, req.End);
         var segs = GetSegments(req);
-        bool slow = segs.Count > 1 || Math.Abs(segs[0].F - 1) > 1e-9;
+        if (segs.Count == 0)
+            throw new InvalidOperationException("Du hast den ganzen Ausschnitt rausgeschnitten, es bleibt nichts übrig.");
+        bool slow = segs.Count > 1 || Math.Abs(segs[0].F - 1) > 1e-9 || segs[0].A > 1e-9 || segs[0].B < end - start - 1e-9;
+        // Ein einziges Stück, das den ganzen Ausschnitt abdeckt, braucht kein split/trim
+        bool whole = segs.Count == 1 && segs[0].A <= 1e-9 && segs[0].B >= end - start - 1e-9;
         bool video = probe.HasVideo && req.Mode != ExportMode.AudioOnly;
         var active = req.Tracks.Where(t => !t.Muted && t.VolumePercent > 0 && t.Index < probe.AudioTrackCount).ToList();
 
@@ -178,7 +210,7 @@ public partial class FFmpegService
             string cur = "[0:v]";
             if (slow)
             {
-                if (segs.Count == 1)
+                if (whole)
                 {
                     filters.Add($"[0:v]setpts=(PTS-STARTPTS)/{Num(segs[0].F)}[vsl]");
                     cur = "[vsl]";
@@ -244,7 +276,7 @@ public partial class FFmpegService
             {
                 filters.Add($"[0:a:{t.Index}]{vol}[{label}]");
             }
-            else if (segs.Count == 1)
+            else if (whole)
             {
                 filters.Add($"[0:a:{t.Index}]{Atempo(segs[0].F)},{vol}[{label}]");
             }
@@ -361,6 +393,8 @@ public partial class FFmpegService
         var probe = await ProbeAsync(req.InputPath, ct);
         bool video = probe.HasVideo && req.Mode != ExportMode.AudioOnly;
         var plan = new ExportPlan { VideoEncoder = video ? await GetVideoEncoderAsync(ct) : "libx264" };
+        if (GetSegments(req).Count == 0)
+            throw new InvalidOperationException("Du hast den ganzen Ausschnitt rausgeschnitten, es bleibt nichts übrig.");
         var outLen = OutputDuration(req);
         Directory.CreateDirectory(Path.GetDirectoryName(req.OutputPath)!);
 

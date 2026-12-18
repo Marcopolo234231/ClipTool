@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using ClipTool.Core;
 
 namespace ClipTool.Controls;
 
@@ -15,13 +16,19 @@ public class TrimBar : FrameworkElement
     private DragMode _drag;
     private const double HandleWidth = 10;
 
-    // Zeitlupe-Bereich (wird orange angezeigt)
-    private bool _slowEnabled;
-    private double _slowStart, _slowEnd;
+    // Tempo- und Schnitt-Bereiche: langsamer = orange, schneller = grün, rausgeschnitten = rot
+    private IReadOnlyList<EditRange> _ranges = Array.Empty<EditRange>();
+    private (double A, double B)? _pending;
 
-    public bool SlowEnabled { get => _slowEnabled; set { _slowEnabled = value; InvalidateVisual(); } }
-    public double SlowStart { get => _slowStart; set { _slowStart = Math.Clamp(value, 0, _duration); InvalidateVisual(); } }
-    public double SlowEnd { get => _slowEnd; set { _slowEnd = Math.Clamp(value, 0, _duration); InvalidateVisual(); } }
+    public IReadOnlyList<EditRange> Ranges { get => _ranges; set { _ranges = value ?? Array.Empty<EditRange>(); InvalidateVisual(); } }
+    /// <summary>Bereich, der gerade gewählt wird (weisser Rahmen), noch ohne Tempo.</summary>
+    public (double A, double B)? Pending { get => _pending; set { _pending = value; InvalidateVisual(); } }
+
+    public static readonly Color SlowColor = Color.FromRgb(0xFF, 0xB5, 0x47);
+    public static readonly Color FastColor = Color.FromRgb(0x3D, 0xDC, 0x97);
+    public static readonly Color CutColor = Color.FromRgb(0xFF, 0x5C, 0x7A);
+
+    public static Color ColorFor(EditRange r) => r.IsCut ? CutColor : r.Factor < 1 ? SlowColor : FastColor;
 
     public event Action<double>? StartChanged;
     public event Action<double>? EndChanged;
@@ -88,14 +95,33 @@ public class TrimBar : FrameworkElement
         dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(70, accent.R, accent.G, accent.B)),
             new Pen(new SolidColorBrush(accent), 2), sel);
 
-        // Zeitlupe-Bereich als orange Balken unten
-        if (_slowEnabled && _slowEnd > _slowStart)
+        // Tempo-Bereiche als farbige Balken unten, rausgeschnittene Teile abgedunkelt mit roter Linie
+        foreach (var r in _ranges)
         {
-            var a = ToX(_slowStart);
-            var b = ToX(_slowEnd);
-            var orange = Color.FromRgb(0xFF, 0xB5, 0x47);
-            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(60, orange.R, orange.G, orange.B)), null, new Rect(a, 3, b - a, h - 6));
-            dc.DrawRoundedRectangle(new SolidColorBrush(orange), null, new Rect(a, h - 9, b - a, 5), 2, 2);
+            var a = ToX(Math.Clamp(r.Start, 0, _duration));
+            var b = ToX(Math.Clamp(r.End, 0, _duration));
+            if (b - a < 0.5) continue;
+            var c = ColorFor(r);
+            if (r.IsCut)
+            {
+                dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(150, 0x12, 0x14, 0x1A)), null, new Rect(a, 3, b - a, h - 6));
+                var pen = new Pen(new SolidColorBrush(c), 2);
+                dc.DrawLine(pen, new Point(a, h / 2), new Point(b, h / 2));
+            }
+            else
+            {
+                dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(55, c.R, c.G, c.B)), null, new Rect(a, 3, b - a, h - 6));
+            }
+            dc.DrawRoundedRectangle(new SolidColorBrush(c), null, new Rect(a, h - 9, b - a, 5), 2, 2);
+        }
+
+        // Bereich, der gerade gewählt wird
+        if (_pending is { } p && p.B > p.A)
+        {
+            var a = ToX(Math.Clamp(p.A, 0, _duration));
+            var b = ToX(Math.Clamp(p.B, 0, _duration));
+            var dash = new Pen(Brushes.White, 1.5) { DashStyle = DashStyles.Dash };
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(30, 255, 255, 255)), dash, new Rect(a, 5, Math.Max(1, b - a), h - 10));
         }
 
         // Griffe

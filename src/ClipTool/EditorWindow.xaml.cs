@@ -110,7 +110,9 @@ public partial class EditorWindow : Window
 
     // Effekte
     private double _cropX = 0.5;
-    private double _slowStart, _slowEnd;
+    // Tempo und Rausschneiden: fertige Bereiche und der Teil, der gerade gewählt wird (Zeiten im Original)
+    private List<EditRange> _ranges = new();
+    private double? _rangeA, _rangeB;
     private bool _draggingCrop;
     private double _dragOffset;
 
@@ -245,6 +247,8 @@ public partial class EditorWindow : Window
         // Bar.Position statt Video.Position: Direkt nach einem Sprung meldet das Video oft noch die alte Zeit
         var pos = Bar.Position;
         if (pos < Bar.Start || pos >= Bar.End - 0.05) pos = Bar.Start;
+        pos = SkipCuts(pos);
+        if (pos >= Bar.End - 0.05) return; // alles rausgeschnitten
         Seek(pos);
         StartPlayback();
         _playing = true;
@@ -325,8 +329,16 @@ public partial class EditorWindow : Window
         var pos = Video.Position.TotalSeconds;
         if (_playing)
         {
+            // Rausgeschnittene Teile in der Vorschau überspringen
+            var skip = SkipCuts(pos);
+            if (skip > pos && skip < Bar.End - 0.05)
+            {
+                Seek(skip);
+                return;
+            }
+
             // Am Ende vom Ausschnitt anhalten und an den Anfang springen
-            if (pos >= Bar.End)
+            if (pos >= Bar.End || skip >= Bar.End - 0.05)
             {
                 Pause();
                 Seek(Bar.Start);
@@ -379,6 +391,9 @@ public partial class EditorWindow : Window
             case Key.Space: TogglePlay(); e.Handled = true; break;
             case Key.I: SetStart_Click(this, new RoutedEventArgs()); e.Handled = true; break;
             case Key.O: SetEnd_Click(this, new RoutedEventArgs()); e.Handled = true; break;
+            case Key.A: RangeStartHere_Click(this, new RoutedEventArgs()); e.Handled = true; break;
+            case Key.B: RangeEndHere_Click(this, new RoutedEventArgs()); e.Handled = true; break;
+            case Key.Delete: ApplyRange(EditRange.Cut); e.Handled = true; break;
             case Key.Left: Seek(Bar.Position - (Keyboard.Modifiers == ModifierKeys.Shift ? 5 : 1)); e.Handled = true; break;
             case Key.Right: Seek(Bar.Position + (Keyboard.Modifiers == ModifierKeys.Shift ? 5 : 1)); e.Handled = true; break;
         }
@@ -460,14 +475,7 @@ public partial class EditorWindow : Window
 
     private void Effects_Changed(object sender, RoutedEventArgs e)
     {
-        if (!_ready) return;
-        if (sender == SlowCheck && SlowCheck.IsChecked == true && _slowEnd <= _slowStart)
-        {
-            // Standard: 2 Sekunden ab der aktuellen Position
-            _slowStart = Math.Clamp(Bar.Position, Bar.Start, Math.Max(Bar.Start, Bar.End - 0.5));
-            _slowEnd = Math.Min(_slowStart + 2, Bar.End);
-        }
-        UpdateEffects();
+        if (_ready) UpdateEffects();
     }
 
     private void Text_Changed(object sender, TextChangedEventArgs e)
@@ -475,44 +483,122 @@ public partial class EditorWindow : Window
         if (_ready) UpdateEffects();
     }
 
-    private void SlowStartHere_Click(object sender, RoutedEventArgs e)
-    {
-        _slowStart = Bar.Position;
-        if (_slowEnd <= _slowStart + 0.1) _slowEnd = Math.Min(_slowStart + 2, _duration);
-        SlowCheck.IsChecked = true;
-        UpdateEffects();
-    }
-
-    private void SlowEndHere_Click(object sender, RoutedEventArgs e)
-    {
-        _slowEnd = Bar.Position;
-        if (_slowStart >= _slowEnd - 0.1) _slowStart = Math.Max(0, _slowEnd - 2);
-        SlowCheck.IsChecked = true;
-        UpdateEffects();
-    }
-
-    private double SlowFactor => Slow25.IsChecked == true ? 0.25 : 0.5;
     private TextPosition TextPos => PosTop.IsChecked == true ? TextPosition.Top : PosCenter.IsChecked == true ? TextPosition.Center : TextPosition.Bottom;
     private TextSize TextSizeSel => SizeSmall.IsChecked == true ? TextSize.Small : SizeLarge.IsChecked == true ? TextSize.Large : TextSize.Medium;
 
     private void UpdateEffects()
     {
         if (!_ready) return;
-        bool slow = SlowCheck.IsChecked == true;
-        Bar.SlowEnabled = slow;
-        Bar.SlowStart = _slowStart;
-        Bar.SlowEnd = _slowEnd;
-        if (slow)
-        {
-            var a = Math.Max(_slowStart, Bar.Start);
-            var b = Math.Min(_slowEnd, Bar.End);
-            var extra = b > a ? (b - a) / SlowFactor - (b - a) : 0;
-            SlowInfo.Text = b > a
-                ? $"{UiHelpers.FormatTime(a, true)} – {UiHelpers.FormatTime(b, true)} · Export wird {extra:0.0} s länger.\nIn der Vorschau läuft es normal schnell."
-                : "Der Zeitlupe-Bereich liegt ausserhalb vom Ausschnitt.";
-        }
-        else SlowInfo.Text = "";
+        UpdateRanges();
         UpdateOverlay();
+    }
+
+    // ================= Tempo und Rausschneiden =================
+
+    /// <summary>Wenn t in einem rausgeschnittenen Teil liegt: ans Ende davon (auch über mehrere hintereinander).</summary>
+    private double SkipCuts(double t)
+    {
+        for (int i = 0; i < 20 && EditRanges.CutAt(_ranges, t) is { } cut; i++) t = cut.End;
+        return t;
+    }
+
+    private void RangeStartHere_Click(object sender, RoutedEventArgs e)
+    {
+        _rangeA = Bar.Position;
+        if (_rangeB is not { } b || b <= _rangeA + 0.1) _rangeB = Math.Min(Bar.Position + 2, _duration);
+        UpdateRanges();
+    }
+
+    private void RangeEndHere_Click(object sender, RoutedEventArgs e)
+    {
+        _rangeB = Bar.Position;
+        if (_rangeA is not { } a || a >= _rangeB - 0.1) _rangeA = Math.Max(0, Bar.Position - 2);
+        UpdateRanges();
+    }
+
+    private void ApplySpeed_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string tag } &&
+            double.TryParse(tag, NumberStyles.Float, CultureInfo.InvariantCulture, out var f))
+            ApplyRange(f);
+    }
+
+    /// <summary>Gibt dem gewählten Teil ein Tempo (0 = rausschneiden, 1 = wieder normal).</summary>
+    private void ApplyRange(double factor)
+    {
+        if (!_ready) return;
+        // Noch kein Teil gewählt: 2 Sekunden ab der aktuellen Position
+        var a = _rangeA ?? Bar.Position;
+        var b = _rangeB ?? Math.Min(a + 2, _duration);
+        if (b - a < EditRanges.MinLength)
+        {
+            Dialog.Show("Wähl zuerst mit „Von hier“ und „Bis hier“ einen Teil aus.", "Tempo");
+            return;
+        }
+        _ranges = EditRanges.Add(_ranges, new EditRange(a, b, factor));
+        _rangeA = _rangeB = null;
+        UpdateRanges();
+    }
+
+    private void RemoveRange(EditRange r)
+    {
+        _ranges = _ranges.Where(x => x != r).ToList();
+        UpdateRanges();
+    }
+
+    private void UpdateRanges()
+    {
+        Bar.Ranges = _ranges;
+        Bar.Pending = _rangeA is { } pa && _rangeB is { } pb ? (Math.Min(pa, pb), Math.Max(pa, pb)) : null;
+        RangeText.Text = Bar.Pending is { } p
+            ? $"{UiHelpers.FormatTime(p.A, true)} – {UiHelpers.FormatTime(p.B, true)}"
+            : "–";
+
+        RangeList.Children.Clear();
+        foreach (var r in _ranges)
+        {
+            var color = ClipTool.Controls.TrimBar.ColorFor(r);
+            var brush = new SolidColorBrush(color);
+            var label = new TextBlock
+            {
+                Text = $"{UiHelpers.FormatTime(r.Start, true)} – {UiHelpers.FormatTime(r.End, true)} · {EditRanges.Describe(r.Factor)}",
+                VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Cursor = Cursors.Hand,
+                ToolTip = "Klicken, um hinzuspringen",
+            };
+            var range = r;
+            label.MouseLeftButtonUp += (_, _) => Seek(range.Start);
+            var remove = new Button
+            {
+                Content = "✕", Padding = new Thickness(6, 0, 6, 0), FontSize = 11, Margin = new Thickness(6, 0, 0, 0),
+                ToolTip = "Entfernen",
+            };
+            remove.Click += (_, _) => RemoveRange(range);
+            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            panel.Children.Add(new Border { Width = 4, Height = 16, CornerRadius = new CornerRadius(2), Background = brush, Margin = new Thickness(0, 0, 8, 0) });
+            panel.Children.Add(label);
+            panel.Children.Add(remove);
+            RangeList.Children.Add(new Border
+            {
+                Child = panel, Padding = new Thickness(8, 3, 4, 3), Margin = new Thickness(0, 0, 6, 4), CornerRadius = new CornerRadius(6),
+                Background = new SolidColorBrush(Color.FromArgb(40, color.R, color.G, color.B)),
+                BorderBrush = brush, BorderThickness = new Thickness(1),
+            });
+        }
+
+        if (_ranges.Count == 0)
+        {
+            RangeInfo.Text = "Wähl einen Teil und klick auf ein Tempo oder „Rausschneiden“. Mehrere Teile gehen auch.";
+            return;
+        }
+        var req = new ExportRequest
+        {
+            InputPath = "", OutputPath = "", Start = Bar.Start, End = Bar.End,
+            Tracks = Array.Empty<ExportTrack>(), Ranges = _ranges,
+        };
+        var segs = FFmpegService.GetSegments(req);
+        RangeInfo.Text = segs.Count == 0
+            ? "Du hast den ganzen Ausschnitt rausgeschnitten."
+            : $"Export wird {FFmpegService.OutputDuration(req):0.0} s lang. Rausgeschnittenes wird in der Vorschau übersprungen, das Tempo siehst du erst im Export.";
     }
 
     /// <summary>Wo das Video im Fenster tatsächlich zu sehen ist (wegen Stretch=Uniform mit schwarzen Rändern).</summary>
@@ -666,10 +752,7 @@ public partial class EditorWindow : Window
             Tracks = _tracks.Select(t => new ExportTrack(t.Index, t.Name, t.Volume, t.Muted)).ToList(),
             Vertical = VerticalCheck.IsChecked == true && mode != ExportMode.AudioOnly,
             CropX = _cropX,
-            SlowMotion = SlowCheck.IsChecked == true,
-            SlowStart = _slowStart,
-            SlowEnd = _slowEnd,
-            SlowFactor = SlowFactor,
+            Ranges = _ranges.ToList(),
             Text = OverlayTextBox.Text.Trim(),
             TextPos = TextPos,
             TextSize = TextSizeSel,
