@@ -382,6 +382,20 @@ public partial class LibraryView : UserControl
         ApplyFilter();
     }
 
+    private void SelectionMerge_Click(object sender, RoutedEventArgs e)
+    {
+        var sel = Selected;
+        if (sel.Count < 2)
+        {
+            Dialog.Show("Wähl mindestens zwei Clips aus, die zusammengefügt werden sollen.", "Zusammenfügen");
+            return;
+        }
+        var win = new MergeWindow(sel.Select(i => (i.Clip, i.Thumb)));
+        if (Window.GetWindow(this) is { IsVisible: true } owner) win.Owner = owner;
+        else win.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        win.Show();
+    }
+
     private void SelectionCollection_Click(object sender, RoutedEventArgs e)
     {
         var sel = Selected;
