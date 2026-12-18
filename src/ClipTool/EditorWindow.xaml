@@ -83,24 +83,51 @@
             <c:TrimBar x:Name="Bar" Grid.Column="2" VerticalAlignment="Center"/>
         </Grid>
 
-        <!-- Zuschneiden -->
-        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="186,8,0,0">
-            <TextBlock Text="Start" Style="{StaticResource SubText}" VerticalAlignment="Center"/>
-            <TextBlock x:Name="StartText" Text="0:00.0" FontFamily="Consolas" Margin="6,0,8,0" VerticalAlignment="Center"/>
-            <Button Content="[ hier" Padding="8,3" FontSize="12" Click="SetStart_Click" ToolTip="Start auf die aktuelle Position setzen (Taste I)"/>
-            <TextBlock Text="Ende" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="22,0,0,0"/>
-            <TextBlock x:Name="EndText" Text="0:00.0" FontFamily="Consolas" Margin="6,0,8,0" VerticalAlignment="Center"/>
-            <Button Content="hier ]" Padding="8,3" FontSize="12" Click="SetEnd_Click" ToolTip="Ende auf die aktuelle Position setzen (Taste O)"/>
-            <TextBlock Text="Länge" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="22,0,0,0"/>
-            <TextBlock x:Name="LengthText" Text="0.0 s" FontFamily="Consolas" Margin="6,0,8,0" VerticalAlignment="Center"/>
-            <Button Content="Zurücksetzen" Padding="8,3" FontSize="12" Click="ResetTrim_Click" Margin="8,0,0,0"/>
+        <!-- Zuschneiden, Tempo und Rausschneiden -->
+        <StackPanel Grid.Row="3" Margin="186,8,0,0">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Start" Style="{StaticResource SubText}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="StartText" Text="0:00.0" FontFamily="Consolas" Margin="6,0,8,0" VerticalAlignment="Center"/>
+                <Button Content="[ hier" Padding="8,3" FontSize="12" Click="SetStart_Click" ToolTip="Start auf die aktuelle Position setzen (Taste I)"/>
+                <TextBlock Text="Ende" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="22,0,0,0"/>
+                <TextBlock x:Name="EndText" Text="0:00.0" FontFamily="Consolas" Margin="6,0,8,0" VerticalAlignment="Center"/>
+                <Button Content="hier ]" Padding="8,3" FontSize="12" Click="SetEnd_Click" ToolTip="Ende auf die aktuelle Position setzen (Taste O)"/>
+                <TextBlock Text="Länge" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="22,0,0,0"/>
+                <TextBlock x:Name="LengthText" Text="0.0 s" FontFamily="Consolas" Margin="6,0,8,0" VerticalAlignment="Center"/>
+                <Button Content="Zurücksetzen" Padding="8,3" FontSize="12" Click="ResetTrim_Click" Margin="8,0,0,0"/>
+            </StackPanel>
+
+            <WrapPanel Margin="0,8,0,0">
+                <TextBlock Text="Teil" Style="{StaticResource SubText}" VerticalAlignment="Center"/>
+                <Button Content="Von hier" Padding="8,3" FontSize="12" Click="RangeStartHere_Click" Margin="8,0,0,0"
+                        ToolTip="Teil ab der aktuellen Position wählen (Taste A)"/>
+                <Button Content="Bis hier" Padding="8,3" FontSize="12" Click="RangeEndHere_Click" Margin="6,0,0,0"
+                        ToolTip="Teil bis zur aktuellen Position wählen (Taste B)"/>
+                <TextBlock x:Name="RangeText" Text="–" FontFamily="Consolas" Margin="8,0,14,0" VerticalAlignment="Center" MinWidth="120"/>
+                <TextBlock Text="Tempo" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <Button Content="25 %" Tag="0.25" Padding="8,3" FontSize="12" Click="ApplySpeed_Click" Margin="0,0,4,0" ToolTip="Viermal langsamer"/>
+                <Button Content="50 %" Tag="0.5" Padding="8,3" FontSize="12" Click="ApplySpeed_Click" Margin="0,0,4,0" ToolTip="Halb so schnell"/>
+                <Button Content="75 %" Tag="0.75" Padding="8,3" FontSize="12" Click="ApplySpeed_Click" Margin="0,0,4,0" ToolTip="Etwas langsamer"/>
+                <Button Content="Normal" Tag="1" Padding="8,3" FontSize="12" Click="ApplySpeed_Click" Margin="0,0,4,0" ToolTip="Den Teil wieder normal machen"/>
+                <Button Content="150 %" Tag="1.5" Padding="8,3" FontSize="12" Click="ApplySpeed_Click" Margin="0,0,4,0" ToolTip="Etwas schneller"/>
+                <Button Content="200 %" Tag="2" Padding="8,3" FontSize="12" Click="ApplySpeed_Click" Margin="0,0,4,0" ToolTip="Doppelt so schnell"/>
+                <Button Tag="0" Padding="8,3" FontSize="12" Click="ApplySpeed_Click" Margin="10,0,0,0"
+                        ToolTip="Den Teil aus dem Video rausschneiden (Taste Entf)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8C6;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Rausschneiden" Margin="6,0,0,0"/>
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+
+            <WrapPanel x:Name="RangeList" Margin="0,6,0,0"/>
+            <TextBlock x:Name="RangeInfo" Style="{StaticResource SubText}" Margin="0,2,0,0" TextWrapping="Wrap"/>
         </StackPanel>
 
         <!-- Effekte -->
         <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="14,10,14,4">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
@@ -110,18 +137,7 @@
                     <TextBlock Text="Für TikTok und Shorts. Den weissen&#x0a;Rahmen im Video kannst du verschieben." Style="{StaticResource SubText}" Margin="20,2,0,6"/>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" Margin="0,0,30,0">
-                    <CheckBox x:Name="SlowCheck" Content="Zeitlupe" FontWeight="SemiBold" Checked="Effects_Changed" Unchecked="Effects_Changed"/>
-                    <StackPanel Orientation="Horizontal" Margin="20,4,0,0">
-                        <RadioButton x:Name="Slow50" Style="{StaticResource Chip}" Content="50 %" GroupName="SlowSpeed" IsChecked="True" Checked="Effects_Changed"/>
-                        <RadioButton x:Name="Slow25" Style="{StaticResource Chip}" Content="25 %" GroupName="SlowSpeed" Checked="Effects_Changed"/>
-                        <Button Content="Von hier" Padding="8,3" FontSize="12" Click="SlowStartHere_Click" Margin="4,0,0,6" ToolTip="Zeitlupe ab der aktuellen Position"/>
-                        <Button Content="Bis hier" Padding="8,3" FontSize="12" Click="SlowEndHere_Click" Margin="6,0,0,6" ToolTip="Zeitlupe bis zur aktuellen Position"/>
-                    </StackPanel>
-                    <TextBlock x:Name="SlowInfo" Style="{StaticResource SubText}" Margin="20,0,0,6"/>
-                </StackPanel>
-
-                <StackPanel Grid.Column="2">
+                <StackPanel Grid.Column="1">
                     <TextBlock Text="Text auf dem Video" FontWeight="SemiBold"/>
                     <TextBox x:Name="OverlayTextBox" Margin="0,5,0,0" MaxLength="80" TextChanged="Text_Changed"
                              ToolTip="Leer lassen = kein Text. Kurze Texte sehen am besten aus."/>
