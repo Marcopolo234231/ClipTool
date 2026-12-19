@@ -52,7 +52,7 @@ Statt „Spielt ClipTool“ kann dort auch dein eigener Name mit deinem Bild ste
 
 1. https://discord.com/developers/applications öffnen und mit Discord anmelden (oder in ClipTool den Knopf „Discord-Entwicklerseite öffnen“ nehmen)
 2. **New Application** klicken, als Namen eingeben, was in Discord stehen soll, Bedingungen annehmen, **Create**
-3. Unter **App Icon** dein Bild hochladen und speichern
+3. Unter **Rich Presence → Art Assets** dein Bild hochladen und ihm genau den Namen `logo` geben, speichern (das ist das grosse Bild im Status; das „App Icon“ allein zeigt Discord dort nicht)
 4. Die **Application ID** (lange Zahl) kopieren
 5. In ClipTool unter Einstellungen → Screenshot und Discord ins Feld „Eigener Name und Bild in Discord“ einfügen und speichern
 

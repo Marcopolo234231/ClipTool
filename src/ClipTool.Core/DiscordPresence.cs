@@ -19,13 +19,16 @@ public sealed record PresenceState
     public DateTime AppStartedAt { get; init; }
     /// <summary>Eigener Text, wenn kein Spiel offen ist (leer = Standardtext).</summary>
     public string? IdleText { get; init; }
+    /// <summary>App-Name (eigener Name oder "ClipTool"), erscheint beim Drüberfahren übers Bild.</summary>
+    public string? AppName { get; init; }
 }
 
 /// <summary>Der Status, so wie er in Discord erscheint.</summary>
 /// <param name="Details">Erste Zeile unter dem App-Namen, z.B. "Nimmt auf".</param>
 /// <param name="State">Zweite Zeile, z.B. der Spielname (null = keine).</param>
 /// <param name="StartUnix">Ab wann Discord die Zeit zählt (Unix-Sekunden).</param>
-public sealed record DiscordActivity(string Details, string? State, long StartUnix);
+/// <param name="ImageText">Text beim Drüberfahren übers grosse Bild (z.B. der eigene App-Name).</param>
+public sealed record DiscordActivity(string Details, string? State, long StartUnix, string? ImageText = null);
 
 public static class DiscordPresence
 {
@@ -53,6 +56,15 @@ public static class DiscordPresence
     /// Baut den Status. Wichtigstes zuerst: Aufnahme, dann Editor, dann Replay-Puffer.
     /// </summary>
     public static DiscordActivity Build(PresenceState s)
+        => BuildText(s) with { ImageText = string.IsNullOrWhiteSpace(s.AppName) ? UserProfile.DefaultAppName : s.AppName };
+
+    /// <summary>
+    /// Name des Bilds, das unter „Rich Presence → Art Assets“ der Discord-App hochgeladen sein muss.
+    /// Das normale App Icon zeigt Discord im Status nicht als grosses Bild an.
+    /// </summary>
+    public const string LargeImageKey = "logo";
+
+    private static DiscordActivity BuildText(PresenceState s)
     {
         var game = s.ShowGame && !string.IsNullOrWhiteSpace(s.Game) ? Clean(s.Game) : null;
         long appStart = ToUnix(s.AppStartedAt);
@@ -114,6 +126,11 @@ public static class DiscordPresence
                 ["timestamps"] = new JsonObject { ["start"] = activity.StartUnix },
             };
             if (activity.State != null) a["state"] = Clean(activity.State);
+            a["assets"] = new JsonObject
+            {
+                ["large_image"] = LargeImageKey,
+                ["large_text"] = Clean(activity.ImageText ?? UserProfile.DefaultAppName),
+            };
             act = a;
         }
         return new JsonObject

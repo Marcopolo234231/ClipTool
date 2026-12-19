@@ -461,6 +461,7 @@ public sealed class AppController : ObservableObject
             ShowGame = Settings.DiscordPresenceShowGame,
             AppStartedAt = _appStartedAt,
             IdleText = Settings.DiscordIdleText,
+            AppName = Settings.Profile.DisplayAppName,
         }));
     }
 
