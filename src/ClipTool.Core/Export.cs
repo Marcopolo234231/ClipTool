@@ -39,6 +39,11 @@ public class ExportRequest
     /// <summary>Wo der 9:16-Ausschnitt liegt: 0 = ganz links, 0.5 = Mitte, 1 = ganz rechts.</summary>
     public double CropX { get; init; } = 0.5;
 
+    /// <summary>
+    /// Drehen, Spiegeln, Format und freier Ausschnitt. Wenn gesetzt, gilt das statt Vertical/CropX.
+    /// </summary>
+    public VideoFrame? Frame { get; init; }
+
     /// <summary>Zeitlupe für einen Teil (Zeiten im Original, in Sekunden).</summary>
     public bool SlowMotion { get; init; }
     public double SlowStart { get; init; }
@@ -158,6 +163,7 @@ public partial class FFmpegService
     /// <summary>Endgrösse vom Video ausrechnen.</summary>
     public static (int W, int H) OutputSize(ExportRequest req, ClipProbe probe, int? maxHeight)
     {
+        if (req.Frame is { } frame) return FrameMath.OutputSize(frame, probe.Width, probe.Height, maxHeight);
         if (req.Vertical)
         {
             // maxHeight bezieht sich bei Hochformat auf die schmale Seite (wie "720p" = 720×1280)
@@ -265,7 +271,15 @@ public partial class FFmpegService
             else if (slow && probe.Fps > 0) chain.Add("fps=" + Num(Math.Round(probe.Fps, 3)));
 
             var (outW, outH) = OutputSize(req, probe, gif ? req.GifMaxHeight : plan.MaxHeight);
-            if (req.Vertical)
+            bool portrait = outH > outW;
+            if (req.Frame is { } frame)
+            {
+                // Drehen/Spiegeln/Zuschneiden (bei „Unscharfer Rand“ mit eigenem split) als eigenes Stück
+                filters.Add(FrameMath.BuildFilter(frame, probe.Width, probe.Height, outW, outH, cur, "[vfr]", chain, gif));
+                chain.Clear();
+                cur = "[vfr]";
+            }
+            else if (req.Vertical)
             {
                 var cx = Num(Math.Clamp(req.CropX, 0, 1));
                 chain.Add($"crop=w=trunc(ih*9/16/2)*2:h=ih:x=(iw-trunc(ih*9/16/2)*2)*{cx}:y=0");
@@ -278,7 +292,7 @@ public partial class FFmpegService
 
             if (!string.IsNullOrWhiteSpace(req.Text) && plan.FontFile != null && plan.TextFile != null)
             {
-                int fs = ComputeFontSize(req.Text!, req.Vertical, req.TextSize, outW, outH);
+                int fs = ComputeFontSize(req.Text!, portrait, req.TextSize, outW, outH);
                 int border = Math.Max(2, fs / 12);
                 string y = req.TextPos switch
                 {

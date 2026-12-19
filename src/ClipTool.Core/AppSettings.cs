@@ -67,6 +67,12 @@ public class AppSettings
 
     public string? WatermarkPath => string.IsNullOrEmpty(WatermarkFile) ? null : Path.Combine(AppPaths.DataDir, WatermarkFile);
 
+    // ---------- Editor: Format ----------
+    /// <summary>Zuletzt gewähltes Bildformat im Editor (z.B. 9:16 für TikTok), damit man es nicht jedes Mal neu wählt.</summary>
+    public FrameFormat EditorFormat { get; set; } = FrameFormat.Original;
+    /// <summary>Zuschneiden oder ganzes Bild mit unscharfem Rand.</summary>
+    public FillMode EditorFill { get; set; } = FillMode.Crop;
+
     // ---------- GIF ----------
     /// <summary>Höhe von GIFs in Pixeln (bei Hochformat die Breite). Kleiner = kleinere Datei.</summary>
     public int GifHeight { get; set; } = 480;
