@@ -23,6 +23,8 @@ public partial class ProfileView : UserControl
         DataPathText.Text = AppPaths.DataDir;
         AppNameBox.MaxLength = UserProfile.MaxAppNameLength;
         AppNameBox.Text = App.Ctl.Settings.Profile.AppName;
+        StartMenuShortcutCheck.IsChecked = App.Ctl.Settings.Profile.StartMenuShortcut;
+        DesktopShortcutCheck.IsChecked = App.Ctl.Settings.Profile.DesktopShortcut;
         BuildColors();
         UpdateAvatar();
         UpdateAppIcon();
@@ -184,9 +186,9 @@ public partial class ProfileView : UserControl
             var newFile = await AvatarImporter.ImportAsync(source, App.Ctl.FFmpeg, "appicon");
             if (p.AppIconPath != null && File.Exists(p.AppIconPath)) try { File.Delete(p.AppIconPath); } catch { }
             p.AppIconFile = newFile;
-            App.Ctl.SaveProfile();
+            var problem = App.Ctl.SaveProfile();
             UpdateAppIcon();
-            AppSavedText.Text = "Bild übernommen ✓";
+            AppSavedText.Text = problem ?? "Bild übernommen ✓";
         }
         catch (Exception ex)
         {
@@ -199,9 +201,9 @@ public partial class ProfileView : UserControl
         var p = App.Ctl.Settings.Profile;
         try { if (p.AppIconPath != null) File.Delete(p.AppIconPath); } catch { }
         p.AppIconFile = "";
-        App.Ctl.SaveProfile();
+        var problem = App.Ctl.SaveProfile();
         UpdateAppIcon();
-        AppSavedText.Text = "Normales Symbol ✓";
+        AppSavedText.Text = problem ?? "Normales Symbol ✓";
     }
 
     private void SaveAppName_Click(object sender, RoutedEventArgs e)
@@ -209,8 +211,18 @@ public partial class ProfileView : UserControl
         var p = App.Ctl.Settings.Profile;
         p.AppName = UserProfile.CleanAppName(AppNameBox.Text);
         AppNameBox.Text = p.AppName;
-        App.Ctl.SaveProfile();
-        AppSavedText.Text = "Gespeichert ✓";
+        AppSavedText.Text = App.Ctl.SaveProfile() ?? "Gespeichert ✓";
+    }
+
+    private void ShortcutCheck_Click(object sender, RoutedEventArgs e)
+    {
+        var p = App.Ctl.Settings.Profile;
+        p.StartMenuShortcut = StartMenuShortcutCheck.IsChecked == true;
+        p.DesktopShortcut = DesktopShortcutCheck.IsChecked == true;
+        var problem = App.Ctl.SaveProfile();
+        AppSavedText.Text = problem ?? (p.StartMenuShortcut || p.DesktopShortcut
+            ? $"Verknüpfung „{ShortcutNaming.FileName(p.DisplayAppName)}“ angelegt ✓"
+            : "Verknüpfung entfernt ✓");
     }
 
     private void OpenData_Click(object sender, RoutedEventArgs e) => UiHelpers.ShowInExplorer(AppPaths.DataDir);

@@ -6,9 +6,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ClipTool.Core;
 using ClipTool.Services;
+using Microsoft.Win32;
 
 namespace ClipTool;
 
@@ -109,15 +111,30 @@ public partial class EditorWindow : Window
     private bool _ready;
 
     // Effekte
-    private double _cropX = 0.5;
+    // Format und Bild: Drehen, Spiegeln, Format, Ausschnitt (in Anteilen vom gedrehten Bild)
+    private int _rotation;
+    private bool _flipH, _flipV;
+    private FrameFormat _format = FrameFormat.Original;
+    private FillMode _fill = FillMode.Crop;
+    private CropBox _crop = CropBox.Full;
+    private bool _loadingFrame;
+    // Ziehen am Rahmen (verschieben) oder an einer Ecke (grösser/kleiner)
+    private enum CropDrag { None, Move, Corner }
+    private CropDrag _cropDrag;
+    private Point _dragStart;
+    private CropBox _dragCrop = CropBox.Full;
+    private bool _dragMoved;
+    private double _anchorX, _anchorY;
+    private VisualBrush? _blurBgBrush, _blurFgBrush;
     // Tempo und Rausschneiden: fertige Bereiche und der Teil, der gerade gewählt wird (Zeiten im Original)
     private List<EditRange> _ranges = new();
     private double? _rangeA, _rangeB;
-    private bool _draggingCrop;
-    private double _dragOffset;
 
     // Tonwellen
     private readonly List<ClipTool.Controls.WaveformView> _waves = new();
+
+    // Logo: Einstellungen werden beim Öffnen geladen; solange das läuft, nichts speichern
+    private bool _loadingLogo;
 
     public EditorWindow(ClipInfo clip)
     {
@@ -135,6 +152,8 @@ public partial class EditorWindow : Window
         _timer.Tick += (_, _) => OnTimer();
         _resumeTimer.Tick += (_, _) => ResumeAfterSeek();
 
+        LoadLogoSettings();
+        LoadFrameSettings();
         Loaded += async (_, _) => await LoadAsync();
         PreviewKeyDown += OnKey;
     }
@@ -153,6 +172,7 @@ public partial class EditorWindow : Window
         {
             _probe = await ff.ProbeAsync(_clip.Path);
             _duration = _probe.Duration;
+            ResetCrop(); // jetzt ist die echte Bildgrösse bekannt
             InfoText.Text = $"{UiHelpers.FormatDate(_clip.Date)} · {_probe.Width}×{_probe.Height} · " +
                             $"{Math.Round(_probe.Fps)} FPS · {_probe.AudioTrackCount} Tonspuren · {_clip.FileName}";
 
@@ -390,7 +410,32 @@ public partial class EditorWindow : Window
     }
 
     private void UpdateTimeText(double pos)
-        => TimeText.Text = $"{UiHelpers.FormatTime(pos, true)} / {UiHelpers.FormatTime(_duration)}";
+    {
+        TimeText.Text = $"{UiHelpers.FormatTime(pos, true)} / {UiHelpers.FormatTime(_duration)}";
+        if (_probe is { Fps: > 0 } p)
+            FrameText.Text = $"{FrameIndex(pos) + 1} / {Math.Max(1, (int)Math.Round(_duration * p.Fps))}";
+    }
+
+    // ================= Bild für Bild =================
+
+    private double Fps => _probe is { Fps: > 0 } p ? p.Fps : 30;
+
+    /// <summary>Welches Bild gerade gezeigt wird (ab 0). Kleine Toleranz, weil Zeiten nie ganz genau sind.</summary>
+    private int FrameIndex(double pos) => Math.Max(0, (int)Math.Floor(pos * Fps + 0.01));
+
+    /// <summary>Ein (oder mehrere) Bilder vor oder zurück. Hält das Abspielen an.</summary>
+    private void StepFrames(int count)
+    {
+        if (!_ready) return;
+        if (_playing) Pause();
+        var max = Math.Max(0, (int)Math.Floor(_duration * Fps) - 1);
+        var target = Math.Clamp(FrameIndex(Bar.Position) + count, 0, max);
+        // Mitte vom Bild anpeilen, dann zeigt der Player sicher genau dieses Bild
+        Seek(Math.Min(_duration, (target + 0.5) / Fps));
+    }
+
+    private void FrameBack_Click(object sender, RoutedEventArgs e) => StepFrames(-1);
+    private void FrameForward_Click(object sender, RoutedEventArgs e) => StepFrames(1);
 
     private void UpdateTrimTexts()
     {
@@ -416,6 +461,10 @@ public partial class EditorWindow : Window
             case Key.A: RangeStartHere_Click(this, new RoutedEventArgs()); e.Handled = true; break;
             case Key.B: RangeEndHere_Click(this, new RoutedEventArgs()); e.Handled = true; break;
             case Key.Delete: ApplyRange(EditRange.Cut); e.Handled = true; break;
+            case Key.OemComma: StepFrames(-1); e.Handled = true; break;
+            case Key.OemPeriod: StepFrames(1); e.Handled = true; break;
+            case Key.Left when Keyboard.Modifiers == ModifierKeys.Control: StepFrames(-1); e.Handled = true; break;
+            case Key.Right when Keyboard.Modifiers == ModifierKeys.Control: StepFrames(1); e.Handled = true; break;
             case Key.Left: Seek(Bar.Position - (Keyboard.Modifiers == ModifierKeys.Shift ? 5 : 1)); e.Handled = true; break;
             case Key.Right: Seek(Bar.Position + (Keyboard.Modifiers == ModifierKeys.Shift ? 5 : 1)); e.Handled = true; break;
         }
@@ -623,42 +672,101 @@ public partial class EditorWindow : Window
             : $"Export wird {FFmpegService.OutputDuration(req):0.0} s lang. Rausgeschnittenes wird in der Vorschau übersprungen, das Tempo siehst du erst im Export.";
     }
 
-    /// <summary>Wo das Video im Fenster tatsächlich zu sehen ist (wegen Stretch=Uniform mit schwarzen Rändern).</summary>
+    /// <summary>Wo das Video im Fenster tatsächlich zu sehen ist (wegen Stretch=Uniform mit schwarzen Rändern, nach dem Drehen).</summary>
     private Rect VideoRect()
     {
         double cw = OverlayCanvas.ActualWidth, ch = OverlayCanvas.ActualHeight;
         if (_probe == null || _probe.Width <= 0 || _probe.Height <= 0 || cw <= 0 || ch <= 0) return new Rect(0, 0, cw, ch);
-        double ar = (double)_probe.Width / _probe.Height;
-        if (cw / ch > ar)
-        {
-            double w = ch * ar;
-            return new Rect((cw - w) / 2, 0, w, ch);
-        }
-        double h = cw / ar;
-        return new Rect(0, (ch - h) / 2, cw, h);
+        var (rw, rh) = RotSize;
+        return FitRect(new Rect(0, 0, cw, ch), (double)rw / rh);
     }
 
-    private Rect CropRect(Rect v)
+    /// <summary>Grösstes Rechteck mit dem Seitenverhältnis, mittig in outer.</summary>
+    private static Rect FitRect(Rect outer, double ratio)
     {
-        double fw = v.Height * 9 / 16;
-        if (fw > v.Width) fw = v.Width;
-        return new Rect(v.X + (v.Width - fw) * _cropX, v.Y, fw, v.Height);
+        if (outer.Width <= 0 || outer.Height <= 0 || ratio <= 0) return outer;
+        if (outer.Width / outer.Height > ratio)
+        {
+            double w = outer.Height * ratio;
+            return new Rect(outer.X + (outer.Width - w) / 2, outer.Y, w, outer.Height);
+        }
+        double h = outer.Width / ratio;
+        return new Rect(outer.X, outer.Y + (outer.Height - h) / 2, outer.Width, h);
     }
+
+    private (int W, int H) RotSize => FrameMath.RotatedSize(_probe?.Width ?? 0, _probe?.Height ?? 0, _rotation);
+    private double? LockedRatio { get { var (rw, rh) = RotSize; return FrameMath.LockedRatio(_format, rw, rh); } }
+
+    private VideoFrame CurrentFrame => new()
+    {
+        Rotation = _rotation, FlipH = _flipH, FlipV = _flipV, Format = _format, Fill = _fill, Crop = _crop,
+    };
+
+    /// <summary>Ausschnitt in Fenster-Koordinaten.</summary>
+    private Rect CropRect(Rect v)
+        => new(v.X + _crop.X * v.Width, v.Y + _crop.Y * v.Height, _crop.W * v.Width, _crop.H * v.Height);
 
     private void UpdateOverlay()
     {
         if (_probe == null) return;
         var v = VideoRect();
-        bool vertical = VerticalCheck.IsChecked == true;
+        var frame = CurrentFrame;
+        bool blur = frame.UsesBlur;
+        var (outW, outH) = FrameMath.OutputSize(frame, _probe.Width, _probe.Height, null);
+        Rect area;
 
-        if (vertical)
+        var cropVis = blur ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var el in new FrameworkElement[] { CropFrame, DimTop, DimBottom, DimLeft, DimRight, HandleTL, HandleTR, HandleBL, HandleBR })
+            el.Visibility = cropVis;
+        var blurVis = blur ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var el in new FrameworkElement[] { BlurCover, BlurBg, BlurDim, BlurFg, BlurFrameLine })
+            el.Visibility = blurVis;
+
+        if (blur)
+        {
+            // So wie das fertige Video: ganzes Bild in der Mitte, dahinter eine verwischte Kopie
+            var canvas = new Rect(0, 0, OverlayCanvas.ActualWidth, OverlayCanvas.ActualHeight);
+            area = FitRect(canvas, (double)outW / outH);
+            _blurBgBrush ??= new VisualBrush(VideoHost) { ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.UniformToFill };
+            _blurFgBrush ??= new VisualBrush(VideoHost) { ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
+            _blurBgBrush.Viewbox = _blurFgBrush.Viewbox = v;
+            BlurBg.Fill = _blurBgBrush;
+            BlurFg.Fill = _blurFgBrush;
+            Place(BlurCover, canvas);
+            Place(BlurBg, area);
+            BlurBg.Clip = new RectangleGeometry(new Rect(0, 0, area.Width, area.Height));
+            Place(BlurDim, area);
+            Place(BlurFg, FitRect(area, v.Width / Math.Max(1, v.Height)));
+            Place(BlurFrameLine, area);
+        }
+        else
         {
             var f = CropRect(v);
+            area = f;
             Place(CropFrame, f);
-            Place(DimLeft, new Rect(v.X, v.Y, Math.Max(0, f.X - v.X), v.Height));
-            Place(DimRight, new Rect(f.Right, v.Y, Math.Max(0, v.Right - f.Right), v.Height));
+            Place(DimTop, new Rect(v.X, v.Y, v.Width, Math.Max(0, f.Y - v.Y)));
+            Place(DimBottom, new Rect(v.X, f.Bottom, v.Width, Math.Max(0, v.Bottom - f.Bottom)));
+            Place(DimLeft, new Rect(v.X, f.Y, Math.Max(0, f.X - v.X), f.Height));
+            Place(DimRight, new Rect(f.Right, f.Y, Math.Max(0, v.Right - f.Right), f.Height));
+            void Handle(FrameworkElement h, double x, double y)
+            {
+                Canvas.SetLeft(h, x - h.Width / 2);
+                Canvas.SetTop(h, y - h.Height / 2);
+            }
+            Handle(HandleTL, f.Left, f.Top);
+            Handle(HandleTR, f.Right, f.Top);
+            Handle(HandleBL, f.Left, f.Bottom);
+            Handle(HandleBR, f.Right, f.Bottom);
         }
-        CropFrame.Visibility = DimLeft.Visibility = DimRight.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
+
+        FrameHint.Text = (blur
+            ? "Das ganze Bild kommt in die Mitte, der Rest wird unscharf aufgefüllt."
+            : _format == FrameFormat.Original && _crop.IsFull
+                ? "Ecken vom Rahmen ziehen oder Mausrad = reinzoomen."
+                : "Rahmen ziehen = verschieben · Ecken = grösser/kleiner · Mausrad = zoomen.")
+            + $" Export: {outW}×{outH}";
+
+        UpdateLogoPreview(area, outW, outH);
 
         // Text-Vorschau: gleiche Grösse wie im Export, nur verkleinert
         var text = OverlayTextBox.Text.Trim();
@@ -667,9 +775,7 @@ public partial class EditorWindow : Window
             PreviewText.Visibility = Visibility.Collapsed;
             return;
         }
-        var area = vertical ? CropRect(v) : v;
-        int outW = vertical ? 1080 : _probe.Width, outH = vertical ? 1920 : _probe.Height;
-        var fsOut = FFmpegService.ComputeFontSize(text, vertical, TextSizeSel, outW, outH);
+        var fsOut = FFmpegService.ComputeFontSize(text, outH > outW, TextSizeSel, outW, outH);
         var scale = area.Height / outH;
         PreviewText.Text = text;
         PreviewText.FontSize = Math.Max(4, fsOut * scale);
@@ -697,48 +803,343 @@ public partial class EditorWindow : Window
 
     private void Overlay_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateOverlay();
 
+    // ---------- Rahmen verschieben ----------
+
     private void Crop_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        _draggingCrop = true;
-        _dragOffset = e.GetPosition(OverlayCanvas).X - Canvas.GetLeft(CropFrame);
+        _cropDrag = CropDrag.Move;
+        _dragStart = e.GetPosition(OverlayCanvas);
+        _dragCrop = _crop;
+        _dragMoved = false;
         CropFrame.CaptureMouse();
         e.Handled = true;
     }
 
     private void Crop_MouseMove(object sender, MouseEventArgs e)
     {
-        if (!_draggingCrop) return;
+        if (_cropDrag != CropDrag.Move) return;
         var v = VideoRect();
-        var f = CropRect(v);
-        var free = v.Width - f.Width;
-        if (free <= 0) return;
-        var x = e.GetPosition(OverlayCanvas).X - _dragOffset;
-        _cropX = Math.Clamp((x - v.X) / free, 0, 1);
+        if (v.Width <= 0 || v.Height <= 0) return;
+        var p = e.GetPosition(OverlayCanvas);
+        if (Math.Abs(p.X - _dragStart.X) + Math.Abs(p.Y - _dragStart.Y) > 3) _dragMoved = true;
+        if (!_dragMoved) return;
+        _crop = FrameMath.Move(_dragCrop, (p.X - _dragStart.X) / v.Width, (p.Y - _dragStart.Y) / v.Height);
         UpdateOverlay();
     }
 
     private void Crop_MouseUp(object sender, MouseButtonEventArgs e)
     {
-        _draggingCrop = false;
+        if (_cropDrag != CropDrag.Move) return;
+        _cropDrag = CropDrag.None;
         CropFrame.ReleaseMouseCapture();
         e.Handled = true;
+        // Nur geklickt, nicht gezogen → wie ein Klick aufs Video: Abspielen/Pause
+        if (!_dragMoved) TogglePlay();
+    }
+
+    private void Crop_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        var (rw, rh) = RotSize;
+        _crop = FrameMath.Zoom(_crop, e.Delta > 0 ? 0.9 : 1 / 0.9, LockedRatio, rw, rh);
+        UpdateOverlay();
+        e.Handled = true;
+    }
+
+    // ---------- Ecken ziehen ----------
+
+    private void Handle_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement h) return;
+        // Die gegenüberliegende Ecke bleibt stehen
+        (_anchorX, _anchorY) = (h.Tag as string) switch
+        {
+            "TL" => (_crop.Right, _crop.Bottom),
+            "TR" => (_crop.X, _crop.Bottom),
+            "BL" => (_crop.Right, _crop.Y),
+            _ => (_crop.X, _crop.Y),
+        };
+        _cropDrag = CropDrag.Corner;
+        h.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void Handle_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_cropDrag != CropDrag.Corner) return;
+        var v = VideoRect();
+        if (v.Width <= 0 || v.Height <= 0) return;
+        var p = e.GetPosition(OverlayCanvas);
+        var (rw, rh) = RotSize;
+        double px = Math.Clamp((p.X - v.X) / v.Width, 0, 1), py = Math.Clamp((p.Y - v.Y) / v.Height, 0, 1);
+        _crop = FrameMath.ResizeFromCorner(_anchorX, _anchorY, px, py, LockedRatio, rw, rh);
+        UpdateOverlay();
+    }
+
+    private void Handle_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_cropDrag != CropDrag.Corner) return;
+        _cropDrag = CropDrag.None;
+        (sender as UIElement)?.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    // ---------- Format, Drehen, Spiegeln ----------
+
+    private void LoadFrameSettings()
+    {
+        _loadingFrame = true;
+        var s = App.Ctl.Settings;
+        (s.EditorFormat switch
+        {
+            FrameFormat.Vertical916 => Fmt916,
+            FrameFormat.Square => Fmt11,
+            FrameFormat.Portrait45 => Fmt45,
+            FrameFormat.Wide169 => Fmt169,
+            FrameFormat.Free => FmtFree,
+            _ => FmtOriginal,
+        }).IsChecked = true;
+        (s.EditorFill == FillMode.Blur ? FillBlur : FillCrop).IsChecked = true;
+        _loadingFrame = false;
+        ReadFormatUi();
+    }
+
+    /// <summary>Format aus den Chips übernehmen und den Ausschnitt dazu passend neu setzen.</summary>
+    private void ReadFormatUi()
+    {
+        _format = Fmt916.IsChecked == true ? FrameFormat.Vertical916
+            : Fmt11.IsChecked == true ? FrameFormat.Square
+            : Fmt45.IsChecked == true ? FrameFormat.Portrait45
+            : Fmt169.IsChecked == true ? FrameFormat.Wide169
+            : FmtFree.IsChecked == true ? FrameFormat.Free
+            : FrameFormat.Original;
+        _fill = FillBlur.IsChecked == true ? FillMode.Blur : FillMode.Crop;
+        FillPanel.Visibility = FrameMath.PresetRatio(_format) != null ? Visibility.Visible : Visibility.Collapsed;
+        ResetCrop();
+    }
+
+    /// <summary>Grösster Ausschnitt fürs aktuelle Format (bei „Frei“ bleibt der bisherige).</summary>
+    private void ResetCrop()
+    {
+        if (_format == FrameFormat.Free) return;
+        var (rw, rh) = RotSize;
+        _crop = FrameMath.DefaultCrop(LockedRatio, rw, rh);
+    }
+
+    private void Format_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingFrame || !IsInitialized) return;
+        ReadFormatUi();
+        var s = App.Ctl.Settings;
+        s.EditorFormat = _format;
+        s.EditorFill = _fill;
+        s.Save();
+        if (_ready) UpdateOverlay();
+    }
+
+    private void RotateLeft_Click(object sender, RoutedEventArgs e) => Rotate(-90);
+    private void RotateRight_Click(object sender, RoutedEventArgs e) => Rotate(90);
+
+    private void Rotate(int delta)
+    {
+        _rotation = FrameMath.NormalizeRotation(_rotation + delta);
+        // Nach dem Drehen passt der alte Ausschnitt nicht mehr
+        if (_format == FrameFormat.Free) _crop = CropBox.Full;
+        else ResetCrop();
+        ApplyPreviewTransform();
+    }
+
+    private void Flip_Click(object sender, RoutedEventArgs e)
+    {
+        bool h = FlipHToggle.IsChecked == true, v = FlipVToggle.IsChecked == true;
+        // Ausschnitt mitspiegeln, damit der gleiche Bildteil drin bleibt
+        if (h != _flipH) _crop = _crop with { X = 1 - _crop.Right };
+        if (v != _flipV) _crop = _crop with { Y = 1 - _crop.Bottom };
+        _flipH = h;
+        _flipV = v;
+        ApplyPreviewTransform();
+    }
+
+    private void ResetFrame_Click(object sender, RoutedEventArgs e)
+    {
+        _rotation = 0;
+        _flipH = _flipV = false;
+        FlipHToggle.IsChecked = FlipVToggle.IsChecked = false;
+        FmtOriginal.IsChecked = true; // löst Format_Changed aus
+        _crop = CropBox.Full;
+        ApplyPreviewTransform();
+    }
+
+    /// <summary>Video in der Vorschau drehen/spiegeln, genau wie im Export (erst drehen, dann spiegeln).</summary>
+    private void ApplyPreviewTransform()
+    {
+        var g = new TransformGroup();
+        if (_rotation != 0) g.Children.Add(new RotateTransform(_rotation));
+        if (_flipH || _flipV) g.Children.Add(new ScaleTransform(_flipH ? -1 : 1, _flipV ? -1 : 1));
+        Video.LayoutTransform = g.Children.Count == 0 ? Transform.Identity : g;
+        if (_ready) UpdateOverlay();
+    }
+
+    // ================= Logo / Wasserzeichen =================
+
+    private WatermarkCorner LogoCorner => LogoTL.IsChecked == true ? WatermarkCorner.TopLeft
+        : LogoTR.IsChecked == true ? WatermarkCorner.TopRight
+        : LogoBL.IsChecked == true ? WatermarkCorner.BottomLeft
+        : WatermarkCorner.BottomRight;
+
+    private double LogoSizePercent => LogoSmall.IsChecked == true ? 10 : LogoLarge.IsChecked == true ? 22 : 15;
+
+    /// <summary>Logo-Pfad, wenn es eingeschaltet ist und die Datei existiert, sonst null.</summary>
+    private string? ActiveLogoPath
+        => LogoCheck.IsChecked == true && App.Ctl.Settings.WatermarkPath is { } p && File.Exists(p) ? p : null;
+
+    private void LoadLogoSettings()
+    {
+        _loadingLogo = true;
+        var s = App.Ctl.Settings;
+        LogoCheck.IsChecked = s.WatermarkEnabled && s.WatermarkPath is { } p && File.Exists(p);
+        (s.WatermarkCorner switch
+        {
+            WatermarkCorner.TopLeft => LogoTL,
+            WatermarkCorner.TopRight => LogoTR,
+            WatermarkCorner.BottomLeft => LogoBL,
+            _ => LogoBR,
+        }).IsChecked = true;
+        (s.WatermarkSizePercent <= 12 ? LogoSmall : s.WatermarkSizePercent >= 19 ? LogoLarge : LogoMedium).IsChecked = true;
+        _loadingLogo = false;
+        UpdateLogoUi();
+    }
+
+    private void UpdateLogoUi()
+    {
+        var path = App.Ctl.Settings.WatermarkPath;
+        bool has = path != null && File.Exists(path);
+        LogoInfo.Text = has ? "Bild gewählt" : "Noch kein Bild";
+        RemoveLogoButton.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+        LogoOptions.IsEnabled = LogoCheck.IsChecked == true;
+        PreviewLogo.Source = has ? UiHelpers.LoadImage(path, 512) : null;
+    }
+
+    private void Logo_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingLogo || !IsInitialized) return;
+        // Ohne Bild einschalten → gleich eins wählen lassen
+        if (sender == LogoCheck && LogoCheck.IsChecked == true && ActiveLogoPath == null)
+        {
+            ChooseLogo_Click(this, new RoutedEventArgs());
+            return;
+        }
+        SaveLogoSettings();
+        UpdateLogoUi();
+        if (_ready) UpdateOverlay();
+    }
+
+    private void SaveLogoSettings()
+    {
+        var s = App.Ctl.Settings;
+        s.WatermarkEnabled = LogoCheck.IsChecked == true;
+        s.WatermarkCorner = LogoCorner;
+        s.WatermarkSizePercent = LogoSizePercent;
+        s.Save();
+    }
+
+    private async void ChooseLogo_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Title = "Logo wählen (am besten PNG mit durchsichtigem Hintergrund)", Filter = AvatarImporter.FileFilter };
+        if (dlg.ShowDialog(this) != true)
+        {
+            // Abgebrochen und es gibt noch kein Bild → Häkchen wieder weg
+            if (ActiveLogoPath == null) { _loadingLogo = true; LogoCheck.IsChecked = false; _loadingLogo = false; }
+            SaveLogoSettings();
+            UpdateLogoUi();
+            return;
+        }
+        try
+        {
+            var s = App.Ctl.Settings;
+            var newFile = await AvatarImporter.ImportAsync(dlg.FileName, App.Ctl.FFmpeg, "logo", keepShape: true);
+            if (s.WatermarkPath is { } old && File.Exists(old)) try { File.Delete(old); } catch { }
+            s.WatermarkFile = newFile;
+            _loadingLogo = true;
+            LogoCheck.IsChecked = true;
+            _loadingLogo = false;
+            SaveLogoSettings();
+        }
+        catch (Exception ex)
+        {
+            Dialog.Show(ex.Message, "Logo", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (ActiveLogoPath == null) { _loadingLogo = true; LogoCheck.IsChecked = false; _loadingLogo = false; }
+        }
+        UpdateLogoUi();
+        if (_ready) UpdateOverlay();
+    }
+
+    private void RemoveLogo_Click(object sender, RoutedEventArgs e)
+    {
+        var s = App.Ctl.Settings;
+        if (s.WatermarkPath is { } p) try { File.Delete(p); } catch { }
+        s.WatermarkFile = "";
+        _loadingLogo = true;
+        LogoCheck.IsChecked = false;
+        _loadingLogo = false;
+        SaveLogoSettings();
+        UpdateLogoUi();
+        if (_ready) UpdateOverlay();
+    }
+
+    /// <summary>Logo in der Vorschau an die gleiche Stelle und in der gleichen Grösse wie im Export.</summary>
+    private void UpdateLogoPreview(Rect area, int outW, int outH)
+    {
+        if (_probe == null || ActiveLogoPath == null || PreviewLogo.Source is not BitmapSource img || img.PixelWidth <= 0)
+        {
+            PreviewLogo.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var scale = area.Width / outW;
+        var w = FFmpegService.WatermarkWidth(LogoSizePercent, outW) * scale;
+        var h = w * img.PixelHeight / img.PixelWidth;
+        var m = FFmpegService.WatermarkMargin(outW, outH) * scale;
+        var corner = LogoCorner;
+        double x = corner is WatermarkCorner.TopLeft or WatermarkCorner.BottomLeft ? area.X + m : area.Right - w - m;
+        double y = corner is WatermarkCorner.TopLeft or WatermarkCorner.TopRight ? area.Y + m : area.Bottom - h - m;
+        PreviewLogo.Width = w;
+        PreviewLogo.Height = h;
+        PreviewLogo.Opacity = App.Ctl.Settings.WatermarkOpacityPercent / 100;
+        Canvas.SetLeft(PreviewLogo, x);
+        Canvas.SetTop(PreviewLogo, y);
+        PreviewLogo.Visibility = Visibility.Visible;
     }
 
     // ================= Export =================
 
     private void SetExportButtons(bool enabled)
-        => ExportMixButton.IsEnabled = ExportSeparateButton.IsEnabled = ExportAudioButton.IsEnabled = ExportDiscordButton.IsEnabled = enabled;
+        => ExportMixButton.IsEnabled = ExportSeparateButton.IsEnabled = ExportAudioButton.IsEnabled =
+           ExportDiscordButton.IsEnabled = ExportGifButton.IsEnabled = enabled;
 
     private async void ExportMix_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.Mixed, false);
     private async void ExportSeparate_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.Separate, false);
     private async void ExportAudio_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.AudioOnly, false);
     private async void ExportDiscord_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.Mixed, true);
+    private async void ExportGif_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.Gif, false);
 
     private async Task ExportAsync(ExportMode mode, bool forDiscord)
     {
         if (_exporting) return;
+        bool gif = mode == ExportMode.Gif;
         var active = _tracks.Where(t => !t.Muted && t.Volume > 0).ToList();
-        if (active.Count == 0)
+        if (gif)
+        {
+            // GIFs werden schnell riesig, darum bei langen Ausschnitten nachfragen
+            var len = FFmpegService.OutputDuration(new ExportRequest
+            {
+                InputPath = "", OutputPath = "", Start = Bar.Start, End = Bar.End,
+                Tracks = Array.Empty<ExportTrack>(), Ranges = _ranges.ToList(),
+            });
+            if (len > 20 && Dialog.Show($"Das GIF wird {len:0} Sekunden lang und damit ziemlich gross. " +
+                                        "Am besten kürzt du es mit Start/Ende auf ein paar Sekunden. Trotzdem machen?",
+                    "GIF", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+        }
+        else if (active.Count == 0)
         {
             if (mode == ExportMode.AudioOnly)
             {
@@ -756,11 +1157,15 @@ public partial class EditorWindow : Window
         OpenExportButton.Visibility = Visibility.Collapsed;
         ExportProgress.Visibility = Visibility.Visible;
         ExportProgress.Value = 0;
-        ExportStatus.Text = forDiscord ? "Mache Discord-Version …" : "Exportiere …";
+        var busyText = forDiscord ? "Mache Discord-Version … " : gif ? "Mache GIF … " : "Exportiere … ";
+        ExportStatus.Text = busyText;
 
         var name = Path.GetFileNameWithoutExtension(_clip.Path);
-        var kind = forDiscord ? "discord" : mode switch { ExportMode.Separate => "spuren", ExportMode.AudioOnly => "ton", _ => "mix" };
-        var ext = mode == ExportMode.AudioOnly ? ".mp3" : ".mp4";
+        var kind = forDiscord ? "discord" : mode switch
+        {
+            ExportMode.Separate => "spuren", ExportMode.AudioOnly => "ton", ExportMode.Gif => "gif", _ => "mix",
+        };
+        var ext = mode switch { ExportMode.AudioOnly => ".mp3", ExportMode.Gif => ".gif", _ => ".mp4" };
         var file = $"{name}_{kind}_{DateTime.Now:HHmmss}{ext}";
         var output = Path.Combine(App.Ctl.ExportFolder, file);
 
@@ -772,13 +1177,18 @@ public partial class EditorWindow : Window
             End = Bar.End,
             Mode = mode,
             Tracks = _tracks.Select(t => new ExportTrack(t.Index, t.Name, t.Volume, t.Muted)).ToList(),
-            Vertical = VerticalCheck.IsChecked == true && mode != ExportMode.AudioOnly,
-            CropX = _cropX,
+            Frame = mode == ExportMode.AudioOnly || CurrentFrame.IsIdentity ? null : CurrentFrame,
             Ranges = _ranges.ToList(),
             Text = OverlayTextBox.Text.Trim(),
             TextPos = TextPos,
             TextSize = TextSizeSel,
             TargetSizeMB = forDiscord ? App.Ctl.Settings.DiscordLimitMB : null,
+            WatermarkPath = mode == ExportMode.AudioOnly ? null : ActiveLogoPath,
+            WatermarkCorner = LogoCorner,
+            WatermarkSizePercent = LogoSizePercent,
+            WatermarkOpacity = Math.Clamp(App.Ctl.Settings.WatermarkOpacityPercent, 5, 100) / 100,
+            GifFps = App.Ctl.Settings.GifFps,
+            GifMaxHeight = App.Ctl.Settings.GifHeight,
         };
 
         try
@@ -786,7 +1196,7 @@ public partial class EditorWindow : Window
             var progress = new Progress<double>(p =>
             {
                 ExportProgress.Value = p;
-                ExportStatus.Text = (forDiscord ? "Mache Discord-Version … " : "Exportiere … ") + p.ToString("P0");
+                ExportStatus.Text = busyText + p.ToString("P0");
             });
             await App.Ctl.FFmpeg.ExportAsync(req, progress);
             _lastExport = output;
@@ -797,6 +1207,11 @@ public partial class EditorWindow : Window
                 ClipboardHelper.CopyFile(output);
                 var mb = new FileInfo(output).Length / 1_000_000.0;
                 ExportStatus.Text = $"Kopiert ({mb:0.0} MB)! In Discord einfach Strg+V drücken.";
+            }
+            else if (gif)
+            {
+                var mb = new FileInfo(output).Length / 1_000_000.0;
+                ExportStatus.Text = $"Fertig: {file} ({mb:0.0} MB)";
             }
             else ExportStatus.Text = "Fertig: " + file;
         }

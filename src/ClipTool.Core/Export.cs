@@ -14,7 +14,12 @@ public enum ExportMode
     Separate,
     /// <summary>Nur Ton als MP3.</summary>
     AudioOnly,
+    /// <summary>Animiertes GIF (ohne Ton, kleiner und mit weniger Bildern pro Sekunde).</summary>
+    Gif,
 }
+
+/// <summary>In welcher Ecke das Logo/Wasserzeichen sitzt.</summary>
+public enum WatermarkCorner { TopLeft, TopRight, BottomLeft, BottomRight }
 
 public enum TextPosition { Top, Center, Bottom }
 public enum TextSize { Small, Medium, Large }
@@ -33,6 +38,11 @@ public class ExportRequest
     public bool Vertical { get; init; }
     /// <summary>Wo der 9:16-Ausschnitt liegt: 0 = ganz links, 0.5 = Mitte, 1 = ganz rechts.</summary>
     public double CropX { get; init; } = 0.5;
+
+    /// <summary>
+    /// Drehen, Spiegeln, Format und freier Ausschnitt. Wenn gesetzt, gilt das statt Vertical/CropX.
+    /// </summary>
+    public VideoFrame? Frame { get; init; }
 
     /// <summary>Zeitlupe für einen Teil (Zeiten im Original, in Sekunden).</summary>
     public bool SlowMotion { get; init; }
@@ -54,6 +64,19 @@ public class ExportRequest
 
     /// <summary>Zielgrösse in MB (für Discord). null = normale Qualität.</summary>
     public double? TargetSizeMB { get; init; }
+
+    /// <summary>Bild (PNG usw.), das als Logo/Wasserzeichen aufs Video kommt. null = kein Logo.</summary>
+    public string? WatermarkPath { get; set; }
+    public WatermarkCorner WatermarkCorner { get; init; } = WatermarkCorner.BottomRight;
+    /// <summary>Breite vom Logo in Prozent der Videobreite.</summary>
+    public double WatermarkSizePercent { get; init; } = 15;
+    /// <summary>Deckkraft 0–1 (1 = gar nicht durchsichtig).</summary>
+    public double WatermarkOpacity { get; init; } = 0.85;
+
+    /// <summary>GIF: Bilder pro Sekunde.</summary>
+    public int GifFps { get; init; } = 15;
+    /// <summary>GIF: maximale Höhe in Pixeln (bei Hochformat die Breite).</summary>
+    public int GifMaxHeight { get; init; } = 480;
 }
 
 /// <summary>Ein Stück vom Ausschnitt: von a bis b (relativ zum Start), mit Geschwindigkeit f (1 = normal).</summary>
@@ -140,6 +163,7 @@ public partial class FFmpegService
     /// <summary>Endgrösse vom Video ausrechnen.</summary>
     public static (int W, int H) OutputSize(ExportRequest req, ClipProbe probe, int? maxHeight)
     {
+        if (req.Frame is { } frame) return FrameMath.OutputSize(frame, probe.Width, probe.Height, maxHeight);
         if (req.Vertical)
         {
             // maxHeight bezieht sich bei Hochformat auf die schmale Seite (wie "720p" = 720×1280)
@@ -152,6 +176,13 @@ public partial class FFmpegService
             return (Even(w0 * (double)maxHeight.Value / h0), maxHeight.Value);
         return (w0, h0);
     }
+
+    /// <summary>Logo-Breite in Pixeln im fertigen Video.</summary>
+    public static int WatermarkWidth(double sizePercent, int outW)
+        => Even(outW * Math.Clamp(sizePercent, 2, 60) / 100);
+
+    /// <summary>Abstand vom Logo zum Rand in Pixeln.</summary>
+    public static int WatermarkMargin(int outW, int outH) => Math.Max(4, (int)Math.Round(Math.Min(outW, outH) * 0.03));
 
     private static IEnumerable<string> EncoderArgs(string enc, int? kbps)
     {
@@ -189,8 +220,15 @@ public partial class FFmpegService
         bool slow = segs.Count > 1 || Math.Abs(segs[0].F - 1) > 1e-9 || segs[0].A > 1e-9 || segs[0].B < end - start - 1e-9;
         // Ein einziges Stück, das den ganzen Ausschnitt abdeckt, braucht kein split/trim
         bool whole = segs.Count == 1 && segs[0].A <= 1e-9 && segs[0].B >= end - start - 1e-9;
+        bool gif = req.Mode == ExportMode.Gif;
+        if (gif && !probe.HasVideo)
+            throw new InvalidOperationException("Dieser Clip hat kein Bild, darum geht kein GIF.");
         bool video = probe.HasVideo && req.Mode != ExportMode.AudioOnly;
-        var active = req.Tracks.Where(t => !t.Muted && t.VolumePercent > 0 && t.Index < probe.AudioTrackCount).ToList();
+        // GIFs haben keinen Ton
+        var active = gif
+            ? new List<ExportTrack>()
+            : req.Tracks.Where(t => !t.Muted && t.VolumePercent > 0 && t.Index < probe.AudioTrackCount).ToList();
+        bool watermark = video && !string.IsNullOrWhiteSpace(req.WatermarkPath);
 
         var args = new List<string>
         {
@@ -200,6 +238,8 @@ public partial class FFmpegService
             // Die Zeiten im Filter beginnen danach bei 0.
             "-ss", Sec(start), "-to", Sec(end), "-i", req.InputPath,
         };
+        // Das Logo ist ein Standbild als zweite Eingabe; overlay zeigt es bis zum Schluss
+        if (watermark) args.AddRange(new[] { "-i", req.WatermarkPath! });
 
         var filters = new List<string>();
         var maps = new List<string>();
@@ -227,23 +267,32 @@ public partial class FFmpegService
             }
 
             var chain = new List<string>();
-            if (slow && probe.Fps > 0) chain.Add("fps=" + Num(Math.Round(probe.Fps, 3)));
+            if (gif) chain.Add("fps=" + Math.Clamp(req.GifFps, 1, 50));
+            else if (slow && probe.Fps > 0) chain.Add("fps=" + Num(Math.Round(probe.Fps, 3)));
 
-            var (outW, outH) = OutputSize(req, probe, plan.MaxHeight);
-            if (req.Vertical)
+            var (outW, outH) = OutputSize(req, probe, gif ? req.GifMaxHeight : plan.MaxHeight);
+            bool portrait = outH > outW;
+            if (req.Frame is { } frame)
+            {
+                // Drehen/Spiegeln/Zuschneiden (bei „Unscharfer Rand“ mit eigenem split) als eigenes Stück
+                filters.Add(FrameMath.BuildFilter(frame, probe.Width, probe.Height, outW, outH, cur, "[vfr]", chain, gif));
+                chain.Clear();
+                cur = "[vfr]";
+            }
+            else if (req.Vertical)
             {
                 var cx = Num(Math.Clamp(req.CropX, 0, 1));
                 chain.Add($"crop=w=trunc(ih*9/16/2)*2:h=ih:x=(iw-trunc(ih*9/16/2)*2)*{cx}:y=0");
-                chain.Add($"scale={outW}:{outH}");
+                chain.Add($"scale={outW}:{outH}" + (gif ? ":flags=lanczos" : ""));
             }
             else if (outH != probe.Height && probe.Height > 0)
             {
-                chain.Add($"scale={outW}:{outH}");
+                chain.Add($"scale={outW}:{outH}" + (gif ? ":flags=lanczos" : ""));
             }
 
             if (!string.IsNullOrWhiteSpace(req.Text) && plan.FontFile != null && plan.TextFile != null)
             {
-                int fs = ComputeFontSize(req.Text!, req.Vertical, req.TextSize, outW, outH);
+                int fs = ComputeFontSize(req.Text!, portrait, req.TextSize, outW, outH);
                 int border = Math.Max(2, fs / 12);
                 string y = req.TextPos switch
                 {
@@ -256,15 +305,37 @@ public partial class FFmpegService
                           $":x=(w-text_w)/2:y={y}");
             }
 
+            // Das letzte Stück der Kette heisst immer [vout]
             if (chain.Count > 0)
             {
-                filters.Add($"{cur}{string.Join(",", chain)}[vout]");
-                maps.AddRange(new[] { "-map", "[vout]" });
+                var label = watermark || gif ? "[vbase]" : "[vout]";
+                filters.Add($"{cur}{string.Join(",", chain)}{label}");
+                cur = label;
             }
-            else
+
+            if (watermark)
             {
-                maps.AddRange(new[] { "-map", cur == "[0:v]" ? "0:v:0" : cur });
+                int wmW = WatermarkWidth(req.WatermarkSizePercent, outW);
+                int m = WatermarkMargin(outW, outH);
+                var op = Math.Clamp(req.WatermarkOpacity, 0.05, 1);
+                var alpha = op < 0.999 ? $",colorchannelmixer=aa={Num(op)}" : "";
+                filters.Add($"[1:v]scale={wmW}:-1,format=rgba{alpha}[wm]");
+                string x = req.WatermarkCorner is WatermarkCorner.TopLeft or WatermarkCorner.BottomLeft ? $"{m}" : $"W-w-{m}";
+                string y = req.WatermarkCorner is WatermarkCorner.TopLeft or WatermarkCorner.TopRight ? $"{m}" : $"H-h-{m}";
+                var label = gif ? "[vwm]" : "[vout]";
+                filters.Add($"{cur}[wm]overlay=x={x}:y={y}{label}");
+                cur = label;
             }
+
+            if (gif)
+            {
+                // Eigene Farbpalette pro GIF, sonst sieht es fleckig aus
+                filters.Add($"{cur}split[gif0][gif1];[gif0]palettegen=stats_mode=diff[gifpal];" +
+                            "[gif1][gifpal]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle[vout]");
+                cur = "[vout]";
+            }
+
+            maps.AddRange(new[] { "-map", cur == "[0:v]" ? "0:v:0" : cur });
         }
 
         // ---------- Ton ----------
@@ -325,6 +396,13 @@ public partial class FFmpegService
             args.Add("-vn");
             args.AddRange(new[] { "-c:a", "libmp3lame", "-b:a", "192k" });
             args.Add(req.OutputPath);
+            return args;
+        }
+
+        if (gif)
+        {
+            // -loop 0 = GIF läuft endlos
+            args.AddRange(new[] { "-an", "-loop", "0", req.OutputPath });
             return args;
         }
 
@@ -392,7 +470,13 @@ public partial class FFmpegService
     {
         var probe = await ProbeAsync(req.InputPath, ct);
         bool video = probe.HasVideo && req.Mode != ExportMode.AudioOnly;
-        var plan = new ExportPlan { VideoEncoder = video ? await GetVideoEncoderAsync(ct) : "libx264" };
+        bool needsEncoder = video && req.Mode != ExportMode.Gif;
+        var plan = new ExportPlan { VideoEncoder = needsEncoder ? await GetVideoEncoderAsync(ct) : "libx264" };
+        if (!string.IsNullOrWhiteSpace(req.WatermarkPath) && !File.Exists(req.WatermarkPath))
+        {
+            Log.Write("Logo nicht gefunden, wird weggelassen: " + req.WatermarkPath);
+            req.WatermarkPath = null;
+        }
         if (GetSegments(req).Count == 0)
             throw new InvalidOperationException("Du hast den ganzen Ausschnitt rausgeschnitten, es bleibt nichts übrig.");
         var outLen = OutputDuration(req);
@@ -409,7 +493,7 @@ public partial class FFmpegService
         }
 
         double? limitBytes = null;
-        if (req.TargetSizeMB is { } mb && video)
+        if (req.TargetSizeMB is { } mb && video && req.Mode != ExportMode.Gif)
         {
             // Etwas Reserve, damit es sicher unters Limit passt
             limitBytes = mb * 1_000_000;
@@ -476,7 +560,8 @@ public partial class FFmpegService
         var (code, _, stderr) = await RunAsync(FFmpeg, args, OnLine, ct);
 
         // Falls der Hardware-Encoder doch spinnt: mit Software nochmals
-        if (code != 0 && plan.VideoEncoder != "libx264" && probe.HasVideo && req.Mode != ExportMode.AudioOnly
+        if (code != 0 && plan.VideoEncoder != "libx264" && probe.HasVideo
+            && req.Mode != ExportMode.AudioOnly && req.Mode != ExportMode.Gif
             && !ct.IsCancellationRequested)
         {
             Log.Write($"Export mit {plan.VideoEncoder} fehlgeschlagen, versuche libx264. {LastLines(stderr)}");

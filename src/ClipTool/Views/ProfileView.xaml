@@ -59,7 +59,14 @@
                         <TextBlock Style="{StaticResource SubText}" Margin="0,8,0,0" TextWrapping="Wrap"
                                    Text="Erscheint im Fenstertitel, oben links, im Symbol unten rechts (Tray) und in den Meldungen. Das Bild ersetzt das ClipTool-Symbol in Fenstern, Taskleiste, Tray und im „Clip gespeichert“-Popup. Leer lassen = ClipTool."/>
                         <Button Content="Speichern" Style="{StaticResource AccentButton}" HorizontalAlignment="Left" Margin="0,16,0,0" Click="SaveAppName_Click"/>
-                        <TextBlock x:Name="AppSavedText" Text="" Style="{StaticResource SubText}" Margin="0,8,0,0"/>
+                        <TextBlock x:Name="AppSavedText" Text="" Style="{StaticResource SubText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+
+                        <TextBlock Text="Mit diesem Namen öffnen" Style="{StaticResource SubText}" FontWeight="SemiBold" Margin="0,18,0,0"/>
+                        <CheckBox x:Name="StartMenuShortcutCheck" Content="Im Startmenü (Windows-Taste drücken und den Namen tippen)" Margin="0,8,0,0"
+                                  Click="ShortcutCheck_Click"/>
+                        <CheckBox x:Name="DesktopShortcutCheck" Content="Auf dem Desktop" Margin="0,4,0,0" Click="ShortcutCheck_Click"/>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="Legt eine Verknüpfung mit deinem App-Namen und Bild an. Änderst du den Namen, wird sie automatisch umbenannt."/>
                     </StackPanel>
                 </Grid>
             </Border>

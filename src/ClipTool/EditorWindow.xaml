@@ -33,16 +33,56 @@
         <!-- Video mit Vorschau für Hochformat und Text -->
         <Border Grid.Row="1" Background="Black" CornerRadius="10" ClipToBounds="True">
             <Grid>
-                <MediaElement x:Name="Video" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True"
-                              IsMuted="True" Volume="0" Stretch="Uniform"
-                              MediaOpened="Video_MediaOpened" MediaFailed="Video_MediaFailed"
-                              MouseLeftButtonUp="Video_Click"/>
+                <!-- VideoHost: wird für die Vorschau vom unscharfen Rand abgemalt (VisualBrush) -->
+                <Border x:Name="VideoHost" Background="Transparent">
+                    <MediaElement x:Name="Video" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True"
+                                  IsMuted="True" Volume="0" Stretch="Uniform" RenderTransformOrigin="0.5,0.5"
+                                  MediaOpened="Video_MediaOpened" MediaFailed="Video_MediaFailed"
+                                  MouseLeftButtonUp="Video_Click"/>
+                </Border>
                 <Canvas x:Name="OverlayCanvas" ClipToBounds="True" SizeChanged="Overlay_SizeChanged">
+                    <!-- Vorschau „Unscharfer Rand“: schwarzer Hintergrund, verwischte Kopie, ganzes Bild in der Mitte -->
+                    <Rectangle x:Name="BlurCover" Fill="Black" Visibility="Collapsed" IsHitTestVisible="False"/>
+                    <Rectangle x:Name="BlurBg" Visibility="Collapsed" IsHitTestVisible="False">
+                        <Rectangle.Effect>
+                            <BlurEffect Radius="30" KernelType="Gaussian"/>
+                        </Rectangle.Effect>
+                    </Rectangle>
+                    <Rectangle x:Name="BlurDim" Fill="#28000000" Visibility="Collapsed" IsHitTestVisible="False"/>
+                    <Rectangle x:Name="BlurFg" Visibility="Collapsed" IsHitTestVisible="False"/>
+                    <Rectangle x:Name="BlurFrameLine" Stroke="White" StrokeThickness="2" Visibility="Collapsed" IsHitTestVisible="False"/>
+
+                    <!-- Zuschneiden: Abdunkeln ausserhalb, Rahmen zum Verschieben, Ecken zum Grösser/Kleiner ziehen -->
+                    <Rectangle x:Name="DimTop" Fill="#B4000000" Visibility="Collapsed" IsHitTestVisible="False"/>
+                    <Rectangle x:Name="DimBottom" Fill="#B4000000" Visibility="Collapsed" IsHitTestVisible="False"/>
                     <Rectangle x:Name="DimLeft" Fill="#B4000000" Visibility="Collapsed" IsHitTestVisible="False"/>
                     <Rectangle x:Name="DimRight" Fill="#B4000000" Visibility="Collapsed" IsHitTestVisible="False"/>
                     <Border x:Name="CropFrame" BorderBrush="White" BorderThickness="2" Background="#01FFFFFF"
-                            Cursor="SizeWE" Visibility="Collapsed" ToolTip="Ziehen, um den Ausschnitt zu verschieben"
-                            MouseLeftButtonDown="Crop_MouseDown" MouseMove="Crop_MouseMove" MouseLeftButtonUp="Crop_MouseUp"/>
+                            Cursor="SizeAll" Visibility="Collapsed"
+                            ToolTip="Ziehen = verschieben · Ecken ziehen = grösser/kleiner · Mausrad = zoomen"
+                            MouseLeftButtonDown="Crop_MouseDown" MouseMove="Crop_MouseMove" MouseLeftButtonUp="Crop_MouseUp"
+                            MouseWheel="Crop_MouseWheel">
+                        <Grid IsHitTestVisible="False" Opacity="0.35">
+                            <!-- Drittel-Linien helfen beim Ausrichten -->
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition/><RowDefinition/><RowDefinition/>
+                            </Grid.RowDefinitions>
+                            <Border Grid.Column="1" Grid.RowSpan="3" BorderBrush="White" BorderThickness="1,0,1,0"/>
+                            <Border Grid.Row="1" Grid.ColumnSpan="3" BorderBrush="White" BorderThickness="0,1,0,1"/>
+                        </Grid>
+                    </Border>
+                    <Border x:Name="HandleTL" Tag="TL" Width="14" Height="14" Background="White" CornerRadius="2" Cursor="SizeNWSE" Visibility="Collapsed"
+                            MouseLeftButtonDown="Handle_MouseDown" MouseMove="Handle_MouseMove" MouseLeftButtonUp="Handle_MouseUp"/>
+                    <Border x:Name="HandleTR" Tag="TR" Width="14" Height="14" Background="White" CornerRadius="2" Cursor="SizeNESW" Visibility="Collapsed"
+                            MouseLeftButtonDown="Handle_MouseDown" MouseMove="Handle_MouseMove" MouseLeftButtonUp="Handle_MouseUp"/>
+                    <Border x:Name="HandleBL" Tag="BL" Width="14" Height="14" Background="White" CornerRadius="2" Cursor="SizeNESW" Visibility="Collapsed"
+                            MouseLeftButtonDown="Handle_MouseDown" MouseMove="Handle_MouseMove" MouseLeftButtonUp="Handle_MouseUp"/>
+                    <Border x:Name="HandleBR" Tag="BR" Width="14" Height="14" Background="White" CornerRadius="2" Cursor="SizeNWSE" Visibility="Collapsed"
+                            MouseLeftButtonDown="Handle_MouseDown" MouseMove="Handle_MouseMove" MouseLeftButtonUp="Handle_MouseUp"/>
+                    <Image x:Name="PreviewLogo" Visibility="Collapsed" IsHitTestVisible="False" Stretch="Uniform"/>
                     <TextBlock x:Name="PreviewText" Foreground="White" FontFamily="Segoe UI" FontWeight="Black"
                                Visibility="Collapsed" IsHitTestVisible="False">
                         <TextBlock.Effect>
@@ -95,6 +135,17 @@
                 <TextBlock Text="Länge" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="22,0,0,0"/>
                 <TextBlock x:Name="LengthText" Text="0.0 s" FontFamily="Consolas" Margin="6,0,8,0" VerticalAlignment="Center"/>
                 <Button Content="Zurücksetzen" Padding="8,3" FontSize="12" Click="ResetTrim_Click" Margin="8,0,0,0"/>
+                <TextBlock Text="Bild" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="22,0,0,0"/>
+                <Button Padding="8,3" FontSize="12" Click="FrameBack_Click" Margin="6,0,0,0"
+                        ToolTip="Ein Bild zurück (Taste , oder Strg+Links)">
+                    <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                </Button>
+                <Button Padding="8,3" FontSize="12" Click="FrameForward_Click" Margin="4,0,0,0"
+                        ToolTip="Ein Bild vor (Taste . oder Strg+Rechts)">
+                    <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                </Button>
+                <TextBlock x:Name="FrameText" Text="" FontFamily="Consolas" Margin="8,0,0,0" VerticalAlignment="Center"
+                           ToolTip="Aktuelles Bild / alle Bilder im Clip"/>
             </StackPanel>
 
             <WrapPanel Margin="0,8,0,0">
@@ -130,11 +181,56 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Margin="0,0,30,0">
-                    <CheckBox x:Name="VerticalCheck" Content="Hochformat 9:16" FontWeight="SemiBold" Checked="Effects_Changed" Unchecked="Effects_Changed"/>
-                    <TextBlock Text="Für TikTok und Shorts. Den weissen&#x0a;Rahmen im Video kannst du verschieben." Style="{StaticResource SubText}" Margin="20,2,0,6"/>
+                <StackPanel Margin="0,0,30,0" Width="330">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Zurücksetzen" Padding="8,2" FontSize="11" Click="ResetFrame_Click"
+                                ToolTip="Format, Ausschnitt, Drehen und Spiegeln zurück auf Original"/>
+                        <TextBlock Text="Format und Bild" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <WrapPanel Margin="0,6,0,0">
+                        <RadioButton x:Name="FmtOriginal" Style="{StaticResource Chip}" Content="Original" GroupName="Format" IsChecked="True"
+                                     Checked="Format_Changed" ToolTip="Seitenverhältnis wie der Clip. Mit dem Rahmen kannst du reinzoomen."/>
+                        <RadioButton x:Name="Fmt916" Style="{StaticResource Chip}" Content="9:16" GroupName="Format"
+                                     Checked="Format_Changed" ToolTip="Hochformat für TikTok, Shorts und Reels"/>
+                        <RadioButton x:Name="Fmt11" Style="{StaticResource Chip}" Content="1:1" GroupName="Format"
+                                     Checked="Format_Changed" ToolTip="Quadrat"/>
+                        <RadioButton x:Name="Fmt45" Style="{StaticResource Chip}" Content="4:5" GroupName="Format"
+                                     Checked="Format_Changed" ToolTip="Instagram-Feed"/>
+                        <RadioButton x:Name="Fmt169" Style="{StaticResource Chip}" Content="16:9" GroupName="Format"
+                                     Checked="Format_Changed" ToolTip="Querformat (z.B. wenn du ein Hochkant-Video gedreht hast)"/>
+                        <RadioButton x:Name="FmtFree" Style="{StaticResource Chip}" Content="Frei" GroupName="Format"
+                                     Checked="Format_Changed" ToolTip="Beliebiger Ausschnitt, an den Ecken frei ziehen"/>
+                    </WrapPanel>
+                    <WrapPanel x:Name="FillPanel" Margin="0,4,0,0" Visibility="Collapsed">
+                        <RadioButton x:Name="FillCrop" Style="{StaticResource Chip}" Content="Zuschneiden" GroupName="Fill" IsChecked="True"
+                                     Checked="Format_Changed" ToolTip="Du wählst einen Ausschnitt, der Rest fällt weg"/>
+                        <RadioButton x:Name="FillBlur" Style="{StaticResource Chip}" Content="Ganzes Bild + unscharfer Rand" GroupName="Fill"
+                                     Checked="Format_Changed" ToolTip="Das ganze Bild bleibt drin, oben und unten wird mit einer unscharfen Kopie aufgefüllt"/>
+                    </WrapPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button Padding="8,3" FontSize="12" Click="RotateLeft_Click" ToolTip="90° nach links drehen">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE7AD;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                    <TextBlock.RenderTransform><ScaleTransform ScaleX="-1"/></TextBlock.RenderTransform>
+                                </TextBlock>
+                                <TextBlock Text="Links" Margin="6,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Padding="8,3" FontSize="12" Click="RotateRight_Click" Margin="4,0,0,0" ToolTip="90° nach rechts drehen">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE7AD;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                                <TextBlock Text="Rechts" Margin="6,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <ToggleButton x:Name="FlipHToggle" Style="{StaticResource ToggleChipButton}" Content="↔ Spiegeln" Padding="8,3" FontSize="12" Margin="10,0,0,0"
+                                      Click="Flip_Click" ToolTip="Links und rechts tauschen"/>
+                        <ToggleButton x:Name="FlipVToggle" Style="{StaticResource ToggleChipButton}" Content="↕" Padding="8,3" FontSize="12" Margin="4,0,0,0"
+                                      Click="Flip_Click" ToolTip="Oben und unten tauschen"/>
+                    </StackPanel>
+                    <TextBlock x:Name="FrameHint" Style="{StaticResource SubText}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1">
@@ -149,6 +245,30 @@
                         <RadioButton x:Name="SizeSmall" Style="{StaticResource Chip}" Content="Klein" GroupName="TextSize" Checked="Effects_Changed"/>
                         <RadioButton x:Name="SizeMedium" Style="{StaticResource Chip}" Content="Mittel" GroupName="TextSize" IsChecked="True" Checked="Effects_Changed"/>
                         <RadioButton x:Name="SizeLarge" Style="{StaticResource Chip}" Content="Gross" GroupName="TextSize" Checked="Effects_Changed"/>
+                    </WrapPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Margin="30,0,0,0" Width="300">
+                    <CheckBox x:Name="LogoCheck" Content="Logo / Wasserzeichen" FontWeight="SemiBold"
+                              Checked="Logo_Changed" Unchecked="Logo_Changed"
+                              ToolTip="Dein eigenes Bild kommt in eine Ecke vom exportierten Video (auch bei GIF und Discord)"/>
+                    <StackPanel Orientation="Horizontal" Margin="20,5,0,0">
+                        <Button Content="Bild wählen …" Padding="8,3" FontSize="12" Click="ChooseLogo_Click"
+                                ToolTip="Am besten ein PNG mit durchsichtigem Hintergrund"/>
+                        <Button x:Name="RemoveLogoButton" Content="Entfernen" Padding="8,3" FontSize="12" Margin="6,0,0,0"
+                                Click="RemoveLogo_Click" Visibility="Collapsed"/>
+                        <TextBlock x:Name="LogoInfo" Text="Noch kein Bild" Style="{StaticResource SubText}" Margin="8,0,0,0"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="110"/>
+                    </StackPanel>
+                    <WrapPanel x:Name="LogoOptions" Margin="20,6,0,0">
+                        <RadioButton x:Name="LogoTL" Style="{StaticResource Chip}" Content="↖" GroupName="LogoPos" ToolTip="Oben links" Checked="Logo_Changed"/>
+                        <RadioButton x:Name="LogoTR" Style="{StaticResource Chip}" Content="↗" GroupName="LogoPos" ToolTip="Oben rechts" Checked="Logo_Changed"/>
+                        <RadioButton x:Name="LogoBL" Style="{StaticResource Chip}" Content="↙" GroupName="LogoPos" ToolTip="Unten links" Checked="Logo_Changed"/>
+                        <RadioButton x:Name="LogoBR" Style="{StaticResource Chip}" Content="↘" GroupName="LogoPos" ToolTip="Unten rechts" IsChecked="True" Checked="Logo_Changed"/>
+                        <Border Width="10"/>
+                        <RadioButton x:Name="LogoSmall" Style="{StaticResource Chip}" Content="Klein" GroupName="LogoSize" Checked="Logo_Changed"/>
+                        <RadioButton x:Name="LogoMedium" Style="{StaticResource Chip}" Content="Mittel" GroupName="LogoSize" IsChecked="True" Checked="Logo_Changed"/>
+                        <RadioButton x:Name="LogoLarge" Style="{StaticResource Chip}" Content="Gross" GroupName="LogoSize" Checked="Logo_Changed"/>
                     </WrapPanel>
                 </StackPanel>
             </Grid>
@@ -203,6 +323,13 @@
         <!-- Export -->
         <DockPanel Grid.Row="6" Margin="0,12,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="ExportGifButton" Click="ExportGif_Click" Margin="0,0,8,0" IsEnabled="False"
+                        ToolTip="Als animiertes GIF speichern (ohne Ton, kleiner, läuft endlos)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Als GIF" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="ExportAudioButton" Click="ExportAudio_Click" Margin="0,0,8,0" IsEnabled="False"
                         ToolTip="Nur den Ton als MP3 speichern (mit deinen Lautstärken, ohne Video)">
                     <StackPanel Orientation="Horizontal">

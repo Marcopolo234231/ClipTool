@@ -404,6 +404,11 @@ public sealed class AppController : ObservableObject
             End = probe.Duration,
             Tracks = tracks,
             TargetSizeMB = Settings.DiscordLimitMB,
+            // Logo auch hier, wenn es im Editor eingeschaltet ist
+            WatermarkPath = Settings.WatermarkEnabled ? Settings.WatermarkPath : null,
+            WatermarkCorner = Settings.WatermarkCorner,
+            WatermarkSizePercent = Settings.WatermarkSizePercent,
+            WatermarkOpacity = Math.Clamp(Settings.WatermarkOpacityPercent, 5, 100) / 100,
         }, progress);
         ClipboardHelper.CopyFile(output);
         return output;
@@ -596,12 +601,15 @@ public sealed class AppController : ObservableObject
         SettingsChanged?.Invoke();
     }
 
-    public void SaveProfile()
+    /// <summary>Profil speichern und übernehmen. Gibt eine Meldung zurück, wenn die Verknüpfungen nicht gingen.</summary>
+    public string? SaveProfile()
     {
+        var shortcutProblem = AppShortcuts.Sync(Settings.Profile);
         Settings.Save();
         App.ApplyAccent(Settings.Profile.AccentColor);
         AppBranding.Apply(Settings.Profile);
         SettingsChanged?.Invoke();
+        return shortcutProblem;
     }
 
     public void Shutdown()

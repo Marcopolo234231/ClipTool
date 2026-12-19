@@ -54,6 +54,31 @@ public class AppSettings
     /// <summary>Nach jedem Clip automatisch eine Discord-Version machen und in die Zwischenablage legen.</summary>
     public bool AutoDiscordAfterClip { get; set; } = false;
 
+    // ---------- Logo / Wasserzeichen ----------
+    /// <summary>Eigenes Logo auf exportierte Videos legen (standardmässig aus).</summary>
+    public bool WatermarkEnabled { get; set; } = false;
+    /// <summary>Dateiname vom Logo in %AppData%\ClipTool (leer = keins gewählt).</summary>
+    public string WatermarkFile { get; set; } = "";
+    public WatermarkCorner WatermarkCorner { get; set; } = WatermarkCorner.BottomRight;
+    /// <summary>Breite vom Logo in Prozent der Videobreite.</summary>
+    public double WatermarkSizePercent { get; set; } = 15;
+    /// <summary>Deckkraft in Prozent (100 = gar nicht durchsichtig).</summary>
+    public double WatermarkOpacityPercent { get; set; } = 85;
+
+    public string? WatermarkPath => string.IsNullOrEmpty(WatermarkFile) ? null : Path.Combine(AppPaths.DataDir, WatermarkFile);
+
+    // ---------- Editor: Format ----------
+    /// <summary>Zuletzt gewähltes Bildformat im Editor (z.B. 9:16 für TikTok), damit man es nicht jedes Mal neu wählt.</summary>
+    public FrameFormat EditorFormat { get; set; } = FrameFormat.Original;
+    /// <summary>Zuschneiden oder ganzes Bild mit unscharfem Rand.</summary>
+    public FillMode EditorFill { get; set; } = FillMode.Crop;
+
+    // ---------- GIF ----------
+    /// <summary>Höhe von GIFs in Pixeln (bei Hochformat die Breite). Kleiner = kleinere Datei.</summary>
+    public int GifHeight { get; set; } = 480;
+    /// <summary>Bilder pro Sekunde in GIFs.</summary>
+    public int GifFps { get; set; } = 15;
+
     // ---------- Windows ----------
     public bool StartWithWindows { get; set; } = false;
     public bool StartMinimized { get; set; } = false;
@@ -112,6 +137,12 @@ public class UserProfile
     public string AppName { get; set; } = "";
     /// <summary>Dateiname des eigenen App-Bilds in %AppData%\ClipTool (leer = normales ClipTool-Symbol).</summary>
     public string AppIconFile { get; set; } = "";
+    /// <summary>Verknüpfung mit dem App-Namen im Startmenü (so findet die Windows-Suche die App unter dem eigenen Namen).</summary>
+    public bool StartMenuShortcut { get; set; }
+    /// <summary>Verknüpfung mit dem App-Namen auf dem Desktop.</summary>
+    public bool DesktopShortcut { get; set; }
+    /// <summary>Name der zuletzt angelegten Verknüpfung (ohne ".lnk"), damit sie beim Umbenennen ersetzt wird.</summary>
+    public string ShortcutName { get; set; } = "";
 
     public string? AvatarPath => string.IsNullOrEmpty(AvatarFile) ? null : Path.Combine(AppPaths.DataDir, AvatarFile);
     public string? AppIconPath => string.IsNullOrEmpty(AppIconFile) ? null : Path.Combine(AppPaths.DataDir, AppIconFile);
