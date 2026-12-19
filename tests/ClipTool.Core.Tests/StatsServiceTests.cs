@@ -144,4 +144,30 @@ public class StatsServiceTests
     [InlineData(30 * 3600, "30 h 00 min")]
     public void FormatDuration(double seconds, string expected)
         => Assert.Equal(expected, StatsService.FormatDuration(seconds));
+
+    [Fact]
+    public void Ausgeblendete_Programme_fehlen_im_Recap_aber_Clips_zaehlen()
+    {
+        var stats = new StatsService();
+        stats.Tick(60, "WhatsApp.Root", bufferActive: true, exe: "WhatsApp.Root.exe");
+        stats.Tick(60, "Zomboid", bufferActive: true, exe: "ProjectZomboid64.exe");
+        stats.AddClip("WhatsApp.Root");
+
+        var r = stats.GetRecap(Today, Today, exe => GameDetector.IsKnownNonGame(exe));
+        Assert.Equal("Zomboid", Assert.Single(r.Games).Name);
+        Assert.Equal(1, r.Clips);
+    }
+
+    [Fact]
+    public void Clips_ohne_Spiel_sind_nicht_am_meisten_geclippt()
+    {
+        var stats = new StatsService();
+        stats.Tick(60, "Zomboid", bufferActive: true, exe: "ProjectZomboid64.exe");
+        stats.AddClip(null);
+        stats.AddClip(null);
+        stats.AddClip("Zomboid");
+
+        var r = stats.GetRecap(Today, Today);
+        Assert.Equal("Zomboid", r.MostClipped?.Name);
+    }
 }

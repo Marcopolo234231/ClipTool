@@ -83,7 +83,8 @@ public partial class ProfileView : UserControl
     {
         var stats = App.Ctl.Stats;
         var first = stats.FirstDay();
-        var r = stats.GetRecap(first, DateTime.Today);
+        var settings = App.Ctl.Settings;
+        var r = stats.GetRecap(first, DateTime.Today, exe => GameDetector.IsExcluded(exe, settings));
         TotalClips.Text = r.Clips.ToString();
         TotalPlay.Text = StatsService.FormatDuration(r.Games.Sum(g => g.PlaySeconds));
         FavGame.Text = r.TopGame is { PlaySeconds: > 0 } t ? t.Name : "–";

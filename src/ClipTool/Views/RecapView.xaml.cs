@@ -10,6 +10,9 @@ public class RecapRow
 {
     public string Exe { get; init; } = "";
     public string Name { get; init; } = "";
+    /// <summary>Angezeigter Name ("Unbekannt" wird zu "Ohne Spiel").</summary>
+    public string DisplayName => IsUnknown ? "Ohne Spiel" : Name;
+    public bool IsUnknown => Name.Equals(StatsService.UnknownGame, StringComparison.OrdinalIgnoreCase);
     public double PlaySeconds { get; init; }
     public double Max { get; init; }
     public int Clips { get; init; }
@@ -57,11 +60,12 @@ public partial class RecapView : UserControl
     private void Remove(object sender, bool never)
     {
         if (sender is not FrameworkElement { DataContext: RecapRow row }) return;
-        if (Dialog.Show($"„{row.Name}“ aus dem Recap löschen?", "Recap", MessageBoxButton.YesNo,
+        if (Dialog.Show($"„{row.DisplayName}“ aus dem Recap löschen?", "Recap", MessageBoxButton.YesNo,
                 MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
         App.Ctl.Stats.RemoveGame(row.Name);
-        if (never)
+        // "Ohne Spiel" sind Clips ohne erkanntes Spiel, da gibt es kein Programm zum Ausschliessen
+        if (never && !row.IsUnknown)
         {
             // Name → exe: entweder ist es ein Programmname ("xyz.exe") oder wir nehmen den eigenen Namen aus den Einstellungen
             var s = App.Ctl.Settings;
@@ -89,7 +93,8 @@ public partial class RecapView : UserControl
             "month" => to.AddDays(-29),
             _ => stats.FirstDay(),
         };
-        var r = stats.GetRecap(from, to);
+        var settings = App.Ctl.Settings;
+        var r = stats.GetRecap(from, to, exe => GameDetector.IsExcluded(exe, settings));
 
         PeriodText.Text = from == to ? $"Heute, {to:dd.MM.yyyy}" : $"{from:dd.MM.yyyy} – {to:dd.MM.yyyy} · an {r.ActiveDays} Tagen benutzt";
         AppTimeText.Text = StatsService.FormatDuration(r.AppSeconds);
@@ -116,8 +121,9 @@ public partial class RecapView : UserControl
             PlaySeconds = g.PlaySeconds,
             Max = max,
             Clips = g.Clips,
-            PlayText = StatsService.FormatDuration(g.PlaySeconds),
-            ReadyText = StatsService.FormatDuration(g.ClipReadySeconds),
+            // Bei Clips ohne Spiel gibt es keine Spielzeit
+            PlayText = g.Name == StatsService.UnknownGame && g.PlaySeconds == 0 ? "–" : StatsService.FormatDuration(g.PlaySeconds),
+            ReadyText = g.Name == StatsService.UnknownGame && g.ClipReadySeconds == 0 ? "–" : StatsService.FormatDuration(g.ClipReadySeconds),
         }).ToList();
         NoGamesText.Visibility = r.Games.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
