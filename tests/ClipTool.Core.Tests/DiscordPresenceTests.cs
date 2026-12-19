@@ -123,6 +123,22 @@ public class DiscordPresenceTests
     }
 
     [Fact]
+    public void SetActivity_HasLogoAndAppName()
+    {
+        var j = JsonDocument.Parse(DiscordPresence.SetActivityJson(1, new DiscordActivity("Nimmt auf", null, 1, "Mein Tool"), "n")).RootElement;
+        var assets = j.GetProperty("args").GetProperty("activity").GetProperty("assets");
+        Assert.Equal("logo", assets.GetProperty("large_image").GetString());
+        Assert.Equal("Mein Tool", assets.GetProperty("large_text").GetString());
+    }
+
+    [Fact]
+    public void Build_UsesAppNameForImageText()
+    {
+        Assert.Equal("Mein Tool", DiscordPresence.Build(new PresenceState { AppName = "Mein Tool", AppStartedAt = Start }).ImageText);
+        Assert.Equal("ClipTool", DiscordPresence.Build(new PresenceState { AppStartedAt = Start }).ImageText);
+    }
+
+    [Fact]
     public void SetActivity_NullClears()
     {
         var j = JsonDocument.Parse(DiscordPresence.SetActivityJson(1, null, "n")).RootElement;
