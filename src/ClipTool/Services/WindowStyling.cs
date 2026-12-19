@@ -37,11 +37,93 @@ public static class WindowStyling
             // Dunkler Rahmen (Windows 10/11) und runde Ecken (Windows 11). Bei älteren Versionen passiert einfach nichts.
             DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int));
             DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));
+            HwndSource.FromHwnd(hwnd)?.AddHook((IntPtr h, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) =>
+            {
+                if (msg == WM_GETMINMAXINFO) FitMaximizedToWorkArea(w, h, lParam);
+                return IntPtr.Zero;
+            });
         };
     }
 
+    /// <summary>Innenabstand im maximierten Zustand. Normal 7 (das Fenster ragt über den Rand),
+    /// 0 wenn das Fenster genau auf die Arbeitsfläche gesetzt wurde (automatisch ausgeblendete Taskleiste).</summary>
+    public static readonly DependencyProperty MaximizedPaddingProperty = DependencyProperty.RegisterAttached(
+        "MaximizedPadding", typeof(Thickness), typeof(WindowStyling), new PropertyMetadata(new Thickness(7)));
+    public static Thickness GetMaximizedPadding(DependencyObject o) => (Thickness)o.GetValue(MaximizedPaddingProperty);
+    public static void SetMaximizedPadding(DependencyObject o, Thickness v) => o.SetValue(MaximizedPaddingProperty, v);
+
+    /// <summary>
+    /// Ist die Taskleiste auf "automatisch ausblenden" gestellt, deckt ein maximiertes Fenster sonst den ganzen
+    /// Bildschirm ab und Windows blendet die Taskleiste nicht mehr ein (gilt als Vollbild). Darum lassen wir am
+    /// Rand mit der Taskleiste 2 Pixel frei, damit die Maus dort die Taskleiste wieder hervorholt.
+    /// Ohne ausgeblendete Taskleiste bleibt alles wie bisher.
+    /// </summary>
+    private static void FitMaximizedToWorkArea(Window w, IntPtr hwnd, IntPtr lParam)
+    {
+        var monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if (monitor == IntPtr.Zero) return;
+        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfo(monitor, ref info)) return;
+
+        var mon = info.rcMonitor;
+        bool left = HasAutoHideBar(ABE_LEFT, mon), top = HasAutoHideBar(ABE_TOP, mon),
+             right = HasAutoHideBar(ABE_RIGHT, mon), bottom = HasAutoHideBar(ABE_BOTTOM, mon);
+        if (!(left || top || right || bottom))
+        {
+            if (GetMaximizedPadding(w) != new Thickness(7)) w.Dispatcher.InvokeAsync(() => SetMaximizedPadding(w, new Thickness(7)));
+            return;
+        }
+
+        const int gap = 2;
+        var work = info.rcWork;
+        int l = work.Left + (left ? gap : 0), t = work.Top + (top ? gap : 0);
+        int r = work.Right - (right ? gap : 0), b = work.Bottom - (bottom ? gap : 0);
+
+        var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+        mmi.ptMaxPosition = new POINT { X = l - mon.Left, Y = t - mon.Top };
+        mmi.ptMaxSize = new POINT { X = r - l, Y = b - t };
+        if (mmi.ptMaxTrackSize.X < r - l) mmi.ptMaxTrackSize.X = r - l;
+        if (mmi.ptMaxTrackSize.Y < b - t) mmi.ptMaxTrackSize.Y = b - t;
+        Marshal.StructureToPtr(mmi, lParam, false);
+
+        if (GetMaximizedPadding(w) != new Thickness(0)) w.Dispatcher.InvokeAsync(() => SetMaximizedPadding(w, new Thickness(0)));
+    }
+
+    private static bool HasAutoHideBar(uint edge, RECT monitor)
+    {
+        // Windows 8+: fragt pro Bildschirm und Rand nach einer automatisch ausgeblendeten Leiste.
+        var abd = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>(), uEdge = edge, rc = monitor };
+        if (SHAppBarMessage(ABM_GETAUTOHIDEBAREX, ref abd) != IntPtr.Zero) return true;
+
+        // Rückfall: Haupt-Taskleiste auf automatisch ausblenden und auf diesem Rand dieses Bildschirms?
+        var state = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>() };
+        if (((long)SHAppBarMessage(ABM_GETSTATE, ref state) & ABS_AUTOHIDE) == 0) return false;
+        var pos = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>() };
+        if (SHAppBarMessage(ABM_GETTASKBARPOS, ref pos) == IntPtr.Zero || pos.uEdge != edge) return false;
+        var c = new POINT { X = (pos.rc.Left + pos.rc.Right) / 2, Y = (pos.rc.Top + pos.rc.Bottom) / 2 };
+        return c.X >= monitor.Left && c.X < monitor.Right && c.Y >= monitor.Top && c.Y < monitor.Bottom;
+    }
+
+    private const int WM_GETMINMAXINFO = 0x0024;
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const uint ABM_GETSTATE = 4, ABM_GETTASKBARPOS = 5, ABM_GETAUTOHIDEBAREX = 0x0B;
+    private const long ABS_AUTOHIDE = 1;
+    private const uint ABE_LEFT = 0, ABE_TOP = 1, ABE_RIGHT = 2, ABE_BOTTOM = 3;
+
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MINMAXINFO { public POINT ptReserved, ptMaxSize, ptMaxPosition, ptMinTrackSize, ptMaxTrackSize; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage, uEdge; public RECT rc; public IntPtr lParam; }
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+    [DllImport("shell32.dll")] private static extern IntPtr SHAppBarMessage(uint msg, ref APPBARDATA data);
 }
 
 /// <summary>Ersatz für die graue Windows-MessageBox im ClipTool-Design. Gleiche Aufrufe wie MessageBox.Show.</summary>
