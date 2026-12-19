@@ -412,13 +412,15 @@ public partial class EditorWindow : Window
     private void UpdateTimeText(double pos)
     {
         TimeText.Text = $"{UiHelpers.FormatTime(pos, true)} / {UiHelpers.FormatTime(_duration)}";
-        if (_probe is { Fps: > 0 } p)
-            FrameText.Text = $"{FrameIndex(pos) + 1} / {Math.Max(1, (int)Math.Round(_duration * p.Fps))}";
+        if (_probe is { Fps: > 0 })
+            FrameText.Text = $"{FrameIndex(pos) + 1} / {Math.Max(1, (int)Math.Round(_duration * Fps))}";
     }
 
     // ================= Bild für Bild =================
 
-    private double Fps => _probe is { Fps: > 0 } p ? p.Fps : 30;
+    // Bei Clips mit wechselnder Bildrate zeigt die Vorschau-Kopie eine feste Bildrate, dann in deren Schritten gehen
+    private double Fps => _probe is { NeedsPreviewCopy: true } v ? v.PreviewFps
+                        : _probe is { Fps: > 0 } p ? p.Fps : 30;
 
     /// <summary>Welches Bild gerade gezeigt wird (ab 0). Kleine Toleranz, weil Zeiten nie ganz genau sind.</summary>
     private int FrameIndex(double pos) => Math.Max(0, (int)Math.Floor(pos * Fps + 0.01));
