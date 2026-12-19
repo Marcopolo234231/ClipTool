@@ -102,6 +102,10 @@ public partial class EditorWindow : Window
     private string? _lastExport;
     private string? _videoSource;
     private DateTime _lastResync = DateTime.MinValue;
+    // Wartezeit bis zum nächsten Nachziehen vom Bild. Wird länger, wenn das Bild immer wieder hinterherhinkt.
+    private double _resyncWaitMs = ResyncWaitStartMs;
+    private const double ResyncWaitStartMs = 1500;
+    private const double ResyncWaitMaxMs = 12000;
 
     // Vorspulen: Während dem Abspielen wird kurz angehalten, gesprungen und danach weitergespielt.
     // So muss der Video-Decoder nicht im Lauf neu anfangen (das gab Zeitlupe + Ton, der sich wiederholt).
@@ -293,9 +297,12 @@ public partial class EditorWindow : Window
         if (pos < Bar.Start || pos >= Bar.End - 0.05) pos = Bar.Start;
         pos = SkipCuts(pos);
         if (pos >= Bar.End - 0.05) return; // alles rausgeschnitten
-        Seek(pos);
-        StartPlayback();
+        _resyncWaitMs = ResyncWaitStartMs;
+        // Erst springen und dem Decoder kurz Zeit lassen, dann starten (über den gleichen Weg wie beim Vorspulen).
+        // Direkt nach dem Setzen der Position zu starten liess das Bild manchmal stehen.
         _playing = true;
+        _seekPaused = true;
+        Seek(pos);
         PlayIcon.Text = "";
     }
 
@@ -390,20 +397,24 @@ public partial class EditorWindow : Window
             }
 
             // Ton und Bild synchron halten. Der Ton ist die verlässliche Uhr: Hinkt das Bild hinterher,
-            // wird das Bild nachgezogen. Früher wurde der Ton zurückgesetzt, dann wiederholte er sich
-            // in einer Schleife, solange das Video nach dem Vorspulen langsam lief.
-            if (_audio != null && DateTime.Now >= _seekHoldUntil && (DateTime.Now - _lastResync).TotalMilliseconds > 1500)
+            // werden beide kurz angehalten, an dieselbe Stelle gesetzt und wieder gestartet (wie beim Vorspulen).
+            // Früher wurde die Position im laufenden Video gesetzt. Dann fing der Decoder alle 1,5 s neu an,
+            // das Bild blieb stehen und nur die Zeit sprang weiter.
+            if (_audio != null && DateTime.Now >= _seekHoldUntil &&
+                (DateTime.Now - _lastResync).TotalMilliseconds > _resyncWaitMs)
             {
                 var heard = _audio.Position - _audio.LatencySeconds;
-                if (Math.Abs(heard - pos) > 0.3)
+                if (Math.Abs(heard - pos) > 0.4)
                 {
                     var target = Math.Clamp(heard, 0, Math.Max(0, _duration));
-                    Video.Position = TimeSpan.FromSeconds(target);
-                    _seekTarget = target;
-                    _seekHoldUntil = DateTime.Now.AddMilliseconds(600);
-                    _lastResync = DateTime.Now;
-                    pos = target;
+                    Log.Write($"Editor: Bild nachgezogen (Bild {pos:0.00} s, Ton {heard:0.00} s, nächste Prüfung frühestens in {_resyncWaitMs / 1000:0.#} s)");
+                    // Kommt das oft vor, seltener nachziehen, damit sich das Bild fangen kann
+                    _resyncWaitMs = Math.Min(ResyncWaitMaxMs, _resyncWaitMs * 2);
+                    Seek(target);
+                    return;
                 }
+                if (_resyncWaitMs > ResyncWaitStartMs && (DateTime.Now - _lastResync).TotalMilliseconds > 2 * _resyncWaitMs)
+                    _resyncWaitMs = ResyncWaitStartMs; // läuft wieder sauber
             }
         }
         Bar.Position = pos;
