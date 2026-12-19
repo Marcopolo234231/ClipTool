@@ -197,13 +197,35 @@ public partial class EditorWindow : Window
             UpdateTrimTexts();
 
             // Video laden (stumm, der Ton kommt von uns)
-            Video.Source = new Uri(_clip.Path);
+            // Clips mit wechselnder Bildrate (z. B. Xbox Game Bar) bleiben im Windows-Player auf dem ersten Bild
+            // stehen. Dafür eine Vorschau-Kopie mit fester Bildrate machen (wird zwischengespeichert).
+            var cacheDir = Path.Combine(AppPaths.AudioCacheDir, CacheKey());
+            var videoSource = _clip.Path;
+            if (_probe.NeedsPreviewCopy)
+            {
+                var preview = Path.Combine(cacheDir, "vorschau.mp4");
+                try
+                {
+                    if (!File.Exists(preview))
+                    {
+                        LoadingText.Text = "Vorschau wird vorbereitet … (nur einmal bei diesem Clip)";
+                        Log.Write($"Editor: Vorschau-Kopie für {_clip.FileName} (Bildrate {_probe.Fps:0.##}/{_probe.NominalFps:0.##}, Start {_probe.VideoStartTime:0.###} s)");
+                        await ff.CreatePreviewCopyAsync(_clip.Path, _probe.PreviewFps, preview);
+                    }
+                    videoSource = preview;
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Editor: Vorschau-Kopie fehlgeschlagen, nehme Original: " + ex.Message);
+                }
+            }
+
+            Video.Source = new Uri(videoSource);
             Video.Play();
             Video.Pause();
 
             // Tonspuren auspacken (wird zwischengespeichert)
             LoadingText.Text = "Tonspuren werden vorbereitet …";
-            var cacheDir = Path.Combine(AppPaths.AudioCacheDir, CacheKey());
             var wavs = Enumerable.Range(1, _probe.AudioTrackCount).Select(i => Path.Combine(cacheDir, $"spur{i}.wav")).ToList();
             if (!wavs.All(File.Exists))
                 wavs = await ff.ExtractAudioTracksAsync(_clip.Path, _probe.AudioTrackCount, cacheDir);
@@ -390,13 +412,15 @@ public partial class EditorWindow : Window
     private void UpdateTimeText(double pos)
     {
         TimeText.Text = $"{UiHelpers.FormatTime(pos, true)} / {UiHelpers.FormatTime(_duration)}";
-        if (_probe is { Fps: > 0 } p)
-            FrameText.Text = $"{FrameIndex(pos) + 1} / {Math.Max(1, (int)Math.Round(_duration * p.Fps))}";
+        if (_probe is { Fps: > 0 })
+            FrameText.Text = $"{FrameIndex(pos) + 1} / {Math.Max(1, (int)Math.Round(_duration * Fps))}";
     }
 
     // ================= Bild für Bild =================
 
-    private double Fps => _probe is { Fps: > 0 } p ? p.Fps : 30;
+    // Bei Clips mit wechselnder Bildrate zeigt die Vorschau-Kopie eine feste Bildrate, dann in deren Schritten gehen
+    private double Fps => _probe is { NeedsPreviewCopy: true } v ? v.PreviewFps
+                        : _probe is { Fps: > 0 } p ? p.Fps : 30;
 
     /// <summary>Welches Bild gerade gezeigt wird (ab 0). Kleine Toleranz, weil Zeiten nie ganz genau sind.</summary>
     private int FrameIndex(double pos) => Math.Max(0, (int)Math.Floor(pos * Fps + 0.01));

@@ -11,10 +11,41 @@ public class ClipProbe
     public int Width { get; set; }
     public int Height { get; set; }
     public double Fps { get; set; }
+    /// <summary>Nominale Bildrate (r_frame_rate). Bei gleichmässigen Videos gleich wie <see cref="Fps"/>.</summary>
+    public double NominalFps { get; set; }
+    /// <summary>Wann das erste Bild kommt (Sekunden). Bei OBS 0, bei der Xbox Game Bar oft etwas später.</summary>
+    public double VideoStartTime { get; set; }
     public bool HasVideo { get; set; }
     public int AudioTrackCount { get; set; }
     /// <summary>Titel der Spuren aus der Datei (falls OBS welche reinschreibt, sonst leer).</summary>
     public List<string> AudioTitles { get; set; } = new();
+
+    /// <summary>
+    /// Videos mit wechselnder Bildrate oder verschobenem Start (z. B. von der Xbox Game Bar / Windows-Aufnahme)
+    /// bleiben im Windows-Videoplayer des Editors oft auf dem ersten Bild stehen, obwohl die Zeit weiterläuft.
+    /// Für solche Clips macht der Editor eine Vorschau-Kopie mit fester Bildrate. Export nimmt weiter das Original.
+    /// </summary>
+    public bool NeedsPreviewCopy
+    {
+        get
+        {
+            if (!HasVideo) return false;
+            if (VideoStartTime > 0.02) return true;
+            if (NominalFps > 0 && Fps > 0 && Math.Abs(NominalFps - Fps) / NominalFps > 0.01) return true;
+            return false;
+        }
+    }
+
+    /// <summary>Bildrate für die Vorschau-Kopie: die nominale (meist 30 oder 60), sonst 30.</summary>
+    public int PreviewFps
+    {
+        get
+        {
+            var f = NominalFps > 0 ? NominalFps : Fps;
+            var r = (int)Math.Round(f);
+            return r is >= 10 and <= 240 ? r : 30;
+        }
+    }
 }
 
 /// <summary>Alles, was mit FFmpeg zu tun hat: Infos lesen, Vorschaubilder, Ton auspacken, Export.</summary>
@@ -65,7 +96,7 @@ public partial class FFmpegService
         var (code, stdout, stderr) = await RunAsync(FFprobe, new[]
         {
             "-v", "error",
-            "-show_entries", "format=duration:stream=index,codec_type,width,height,avg_frame_rate:stream_tags=title,handler_name",
+            "-show_entries", "format=duration:stream=index,codec_type,width,height,avg_frame_rate,r_frame_rate,start_time:stream_tags=title,handler_name",
             "-of", "json", path,
         }, null, ct);
         if (code != 0) throw new Exception("ffprobe-Fehler: " + LastLines(stderr));
@@ -89,6 +120,11 @@ public partial class FFmpegService
                     probe.Height = s.TryGetProperty("height", out var h) ? h.GetInt32() : 0;
                     if (s.TryGetProperty("avg_frame_rate", out var fr))
                         probe.Fps = ParseRate(fr.GetString());
+                    if (s.TryGetProperty("r_frame_rate", out var rfr))
+                        probe.NominalFps = ParseRate(rfr.GetString());
+                    if (s.TryGetProperty("start_time", out var st) &&
+                        double.TryParse(st.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var stv))
+                        probe.VideoStartTime = stv;
                 }
                 else if (type == "audio")
                 {
@@ -154,6 +190,40 @@ public partial class FFmpegService
         var (code, _, stderr) = await RunAsync(FFmpeg, args, null, ct);
         if (code != 0) throw new Exception("Ton konnte nicht ausgepackt werden: " + LastLines(stderr));
         return result;
+    }
+
+    /// <summary>
+    /// Macht eine Vorschau-Kopie ohne Ton mit fester Bildrate, die bei 0 beginnt und jede Sekunde ein Schlüsselbild hat.
+    /// Nur für die Anzeige im Editor (siehe <see cref="ClipProbe.NeedsPreviewCopy"/>), der Export nimmt das Original.
+    /// </summary>
+    public async Task CreatePreviewCopyAsync(string videoPath, int fps, string outFile, CancellationToken ct = default)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(outFile)!);
+        var tmp = outFile + ".tmp.mp4";
+        var encoder = await GetVideoEncoderAsync(ct);
+        var (code, _, stderr) = await RunAsync(FFmpeg, PreviewCopyArgs(videoPath, fps, encoder, tmp), null, ct);
+        if (code != 0 || !File.Exists(tmp))
+        {
+            try { File.Delete(tmp); } catch { }
+            throw new Exception("Vorschau-Kopie fehlgeschlagen: " + LastLines(stderr));
+        }
+        File.Move(tmp, outFile, true);
+    }
+
+    internal static List<string> PreviewCopyArgs(string videoPath, int fps, string encoder, string outFile)
+    {
+        var args = new List<string>
+        {
+            "-hide_banner", "-loglevel", "error", "-y", "-i", videoPath,
+            "-map", "0:v:0", "-an", "-sn", "-dn",
+            // fps mit start_time=0: Lücke am Anfang wird mit dem ersten Bild gefüllt, damit Bild und Ton zusammenpassen
+            "-vf", $"fps=fps={fps}:start_time=0,format=yuv420p",
+            "-c:v", encoder,
+        };
+        if (encoder == "libx264") args.AddRange(new[] { "-preset", "ultrafast", "-crf", "20" });
+        else args.AddRange(new[] { "-b:v", "12M" });
+        args.AddRange(new[] { "-g", fps.ToString(CultureInfo.InvariantCulture), "-movflags", "+faststart", outFile });
+        return args;
     }
 
     /// <summary>
