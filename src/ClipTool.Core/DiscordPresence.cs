@@ -31,7 +31,7 @@ public static class DiscordPresence
     /// Standard-Application-ID der ClipTool-Discord-App (discord.com/developers/applications). Nicht geheim.
     /// Der Name dieser Discord-App erscheint in Discord bei „Spielt …“.
     /// </summary>
-    public const string DefaultApplicationId = "";
+    public const string DefaultApplicationId = "1583804074502131786";
 
     /// <summary>
     /// Welche ID benutzt wird: die eigene aus den Einstellungen (falls gültig), sonst die Standard-ID.
