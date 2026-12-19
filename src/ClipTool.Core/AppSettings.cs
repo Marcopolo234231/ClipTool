@@ -131,6 +131,12 @@ public class UserProfile
     public string AppName { get; set; } = "";
     /// <summary>Dateiname des eigenen App-Bilds in %AppData%\ClipTool (leer = normales ClipTool-Symbol).</summary>
     public string AppIconFile { get; set; } = "";
+    /// <summary>Verknüpfung mit dem App-Namen im Startmenü (so findet die Windows-Suche die App unter dem eigenen Namen).</summary>
+    public bool StartMenuShortcut { get; set; }
+    /// <summary>Verknüpfung mit dem App-Namen auf dem Desktop.</summary>
+    public bool DesktopShortcut { get; set; }
+    /// <summary>Name der zuletzt angelegten Verknüpfung (ohne ".lnk"), damit sie beim Umbenennen ersetzt wird.</summary>
+    public string ShortcutName { get; set; } = "";
 
     public string? AvatarPath => string.IsNullOrEmpty(AvatarFile) ? null : Path.Combine(AppPaths.DataDir, AvatarFile);
     public string? AppIconPath => string.IsNullOrEmpty(AppIconFile) ? null : Path.Combine(AppPaths.DataDir, AppIconFile);

@@ -56,6 +56,15 @@ public partial class App : Application
         ApplyAccent(Ctl.Settings.Profile.AccentColor);
         AppBranding.Apply(Ctl.Settings.Profile);
 
+        // Verknüpfungen mit eigenem Namen nachführen (z.B. wenn die exe verschoben wurde)
+        var profile = Ctl.Settings.Profile;
+        if (profile.StartMenuShortcut || profile.DesktopShortcut || profile.ShortcutName.Length > 0)
+        {
+            var before = profile.ShortcutName;
+            AppShortcuts.Sync(profile);
+            if (before != profile.ShortcutName) Ctl.Settings.Save();
+        }
+
         // Erster Start auf diesem PC: fragen, ob OBS hier automatisch gestartet werden soll
         // (z.B. auf dem Laptop nein, auf dem Gaming-PC ja)
         if (firstRun)
