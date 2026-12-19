@@ -73,6 +73,10 @@ public class AppSettings
     /// <summary>Zuschneiden oder ganzes Bild mit unscharfem Rand.</summary>
     public FillMode EditorFill { get; set; } = FillMode.Crop;
 
+    // ---------- Editor: Speichern ----------
+    /// <summary>Beim „Speichern …“ die Tonspuren getrennt lassen (sonst alles zu einer Spur mischen).</summary>
+    public bool SaveKeepTracks { get; set; } = true;
+
     // ---------- GIF ----------
     /// <summary>Höhe von GIFs in Pixeln (bei Hochformat die Breite). Kleiner = kleinere Datei.</summary>
     public int GifHeight { get; set; } = 480;

@@ -100,6 +100,7 @@ public partial class EditorWindow : Window
     private bool _playing;
     private bool _exporting;
     private string? _lastExport;
+    private string? _videoSource;
     private DateTime _lastResync = DateTime.MinValue;
 
     // Vorspulen: Während dem Abspielen wird kurz angehalten, gesprungen und danach weitergespielt.
@@ -220,6 +221,7 @@ public partial class EditorWindow : Window
                 }
             }
 
+            _videoSource = videoSource;
             Video.Source = new Uri(videoSource);
             Video.Play();
             Video.Pause();
@@ -1114,20 +1116,46 @@ public partial class EditorWindow : Window
     // ================= Export =================
 
     private void SetExportButtons(bool enabled)
-        => ExportMixButton.IsEnabled = ExportSeparateButton.IsEnabled = ExportAudioButton.IsEnabled =
+        => ExportMixButton.IsEnabled = SaveButton.IsEnabled = ExportAudioButton.IsEnabled =
            ExportDiscordButton.IsEnabled = ExportGifButton.IsEnabled = enabled;
 
     private async void ExportMix_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.Mixed, false);
-    private async void ExportSeparate_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.Separate, false);
+    private async void Save_Click(object sender, RoutedEventArgs e)
+    {
+        if (_exporting) return;
+        var s = App.Ctl.Settings;
+        bool firstIsMix = s.FirstTrackIsMix && _tracks.Count > 1;
+        var choice = SaveDialog.Ask(this, _clip.FileName, _tracks.Count, firstIsMix, s.SaveKeepTracks);
+        if (choice is not { } c) return;
+        if (_tracks.Count > 1 && s.SaveKeepTracks != c.KeepTracks)
+        {
+            s.SaveKeepTracks = c.KeepTracks;
+            s.Save();
+        }
+
+        if (c.Overwrite && Dialog.Show(
+                $"„{_clip.FileName}“ wird durch deine bearbeitete Version ersetzt.\n\n" +
+                "Das alte Original kommt in den Papierkorb. Dort kannst du es zurückholen, solange du ihn nicht leerst. Weitermachen?",
+                "Original ersetzen", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
+        var mode = c.KeepTracks && _tracks.Count > 1 ? ExportMode.Separate : ExportMode.Mixed;
+        await ExportAsync(mode, false, c.Overwrite, keepAllTracks: mode == ExportMode.Separate);
+    }
     private async void ExportAudio_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.AudioOnly, false);
     private async void ExportDiscord_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.Mixed, true);
     private async void ExportGif_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.Gif, false);
 
-    private async Task ExportAsync(ExportMode mode, bool forDiscord)
+    private async Task ExportAsync(ExportMode mode, bool forDiscord, bool overwrite = false, bool keepAllTracks = false)
     {
         if (_exporting) return;
         bool gif = mode == ExportMode.Gif;
-        var active = _tracks.Where(t => !t.Muted && t.Volume > 0).ToList();
+        // Alle Spuren behalten: Spur 1 (Gesamtmix) ist im Editor nur stumm, damit man nichts doppelt hört.
+        // In der Datei soll sie hörbar bleiben, sonst klingt der Clip in anderen Programmen leer.
+        bool firstIsMix = App.Ctl.Settings.FirstTrackIsMix && _tracks.Count > 1;
+        var tracks = _tracks.Select(t => new ExportTrack(t.Index, t.Name, t.Volume,
+            t.Muted && !(keepAllTracks && firstIsMix && t.Index == 0))).ToList();
+        var active = keepAllTracks ? tracks.ToList() : tracks.Where(t => !t.Muted && t.VolumePercent > 0).ToList();
         if (gif)
         {
             // GIFs werden schnell riesig, darum bei langen Ausschnitten nachfragen
@@ -1159,7 +1187,7 @@ public partial class EditorWindow : Window
         OpenExportButton.Visibility = Visibility.Collapsed;
         ExportProgress.Visibility = Visibility.Visible;
         ExportProgress.Value = 0;
-        var busyText = forDiscord ? "Mache Discord-Version … " : gif ? "Mache GIF … " : "Exportiere … ";
+        var busyText = forDiscord ? "Mache Discord-Version … " : gif ? "Mache GIF … " : overwrite ? "Speichere … " : "Exportiere … ";
         ExportStatus.Text = busyText;
 
         var name = Path.GetFileNameWithoutExtension(_clip.Path);
@@ -1170,6 +1198,8 @@ public partial class EditorWindow : Window
         var ext = mode switch { ExportMode.AudioOnly => ".mp3", ExportMode.Gif => ".gif", _ => ".mp4" };
         var file = $"{name}_{kind}_{DateTime.Now:HHmmss}{ext}";
         var output = Path.Combine(App.Ctl.ExportFolder, file);
+        // Original ersetzen: erst in eine Zwischendatei neben dem Original, ersetzt wird erst am Schluss
+        if (overwrite) output = OriginalReplace.TempPath(_clip.Path);
 
         var req = new ExportRequest
         {
@@ -1178,7 +1208,8 @@ public partial class EditorWindow : Window
             Start = Bar.Start,
             End = Bar.End,
             Mode = mode,
-            Tracks = _tracks.Select(t => new ExportTrack(t.Index, t.Name, t.Volume, t.Muted)).ToList(),
+            KeepAllTracks = keepAllTracks,
+            Tracks = tracks,
             Frame = mode == ExportMode.AudioOnly || CurrentFrame.IsIdentity ? null : CurrentFrame,
             Ranges = _ranges.ToList(),
             Text = OverlayTextBox.Text.Trim(),
@@ -1201,6 +1232,11 @@ public partial class EditorWindow : Window
                 ExportStatus.Text = busyText + p.ToString("P0");
             });
             await App.Ctl.FFmpeg.ExportAsync(req, progress);
+            if (overwrite)
+            {
+                await ReplaceOriginalAsync(req, output, mode == ExportMode.Separate ? active.Count : Math.Min(1, active.Count));
+                return;
+            }
             _lastExport = output;
             OpenExportButton.Visibility = Visibility.Visible;
 
@@ -1220,8 +1256,10 @@ public partial class EditorWindow : Window
         catch (Exception ex)
         {
             Log.Write("Export: " + ex);
-            ExportStatus.Text = "Export fehlgeschlagen";
-            Dialog.Show(ex.Message, "Export fehlgeschlagen", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (overwrite) OriginalReplace.DeleteTemp(output);
+            ExportStatus.Text = overwrite ? "Speichern fehlgeschlagen, das Original ist unverändert" : "Export fehlgeschlagen";
+            Dialog.Show(ex.Message, overwrite ? "Original nicht ersetzt" : "Export fehlgeschlagen",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
@@ -1229,6 +1267,49 @@ public partial class EditorWindow : Window
             SetExportButtons(true);
             ExportProgress.Visibility = Visibility.Collapsed;
         }
+    }
+
+    /// <summary>
+    /// Prüft die fertige Zwischendatei und tauscht sie gegen das Original (das in den Papierkorb kommt).
+    /// Danach geht der Editor mit der neuen Datei nochmals auf. Wirft bei Problemen, dann bleibt das Original.
+    /// </summary>
+    private async Task ReplaceOriginalAsync(ExportRequest req, string temp, int expectedTracks)
+    {
+        var check = await App.Ctl.FFmpeg.ProbeAsync(temp);
+        var problem = OriginalReplace.Check(check, new FileInfo(temp).Length, _probe?.HasVideo ?? true,
+            expectedTracks, FFmpegService.OutputDuration(req));
+        if (problem != null) throw new IOException(problem + " Das Original wurde nicht angefasst.");
+
+        // Der Editor selbst hat das Original vielleicht offen (Video-Vorschau), darum zuerst loslassen
+        Video.Stop();
+        Video.Close();
+        Video.Source = null;
+        string final;
+        try
+        {
+            final = OriginalReplace.Replace(_clip.Path, temp, Native.MoveToRecycleBin);
+        }
+        catch
+        {
+            if (_videoSource != null && File.Exists(_videoSource))
+            {
+                Video.Source = new Uri(_videoSource);
+                Video.Play();
+                Video.Pause();
+                Seek(Bar.Position);
+            }
+            throw;
+        }
+
+        App.Ctl.Library.MoveMeta(_clip.Path, final);
+        Log.Write($"Original ersetzt: {_clip.Path} -> {final}");
+        App.Ctl.NotifyClipsChanged();
+
+        // Mit der neuen Datei weitermachen (Start/Ende usw. sind jetzt schon eingerechnet)
+        var app = (App)Application.Current;
+        var path = final;
+        Dispatcher.BeginInvoke(() => app.OpenEditor(path));
+        Close();
     }
 
     private void OpenExport_Click(object sender, RoutedEventArgs e)

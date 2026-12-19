@@ -1,0 +1,31 @@
+<Window x:Class="ClipTool.SaveDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Speichern" Width="460" SizeToContent="Height" ResizeMode="NoResize"
+        Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="20">
+        <TextBlock Text="Wohin speichern?" FontSize="14" FontWeight="SemiBold"/>
+        <WrapPanel Margin="0,10,0,0">
+            <RadioButton x:Name="TargetCopy" Style="{StaticResource Chip}" Content="Als Kopie speichern" GroupName="Target"
+                         IsChecked="True" Checked="Option_Changed"/>
+            <RadioButton x:Name="TargetOriginal" Style="{StaticResource Chip}" Content="Original ersetzen" GroupName="Target"
+                         Checked="Option_Changed"/>
+        </WrapPanel>
+        <TextBlock x:Name="TargetHint" Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+
+        <TextBlock Text="Tonspuren" FontSize="14" FontWeight="SemiBold" Margin="0,18,0,0"/>
+        <WrapPanel x:Name="TrackPanel" Margin="0,10,0,0">
+            <RadioButton x:Name="TracksKeep" Style="{StaticResource Chip}" Content="Getrennt lassen" GroupName="Tracks"
+                         IsChecked="True" Checked="Option_Changed"/>
+            <RadioButton x:Name="TracksMix" Style="{StaticResource Chip}" Content="Zu einer Spur mischen" GroupName="Tracks"
+                         Checked="Option_Changed"/>
+        </WrapPanel>
+        <TextBlock x:Name="TracksHint" Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button Content="Abbrechen" Click="Cancel_Click" Margin="0,0,8,0"/>
+            <Button x:Name="OkButton" Content="Speichern" Style="{StaticResource AccentButton}" Click="Ok_Click" Padding="20,7"/>
+        </StackPanel>
+    </StackPanel>
+</Window>
