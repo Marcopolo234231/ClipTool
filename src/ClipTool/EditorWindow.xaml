@@ -38,6 +38,7 @@
                     <MediaElement x:Name="Video" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True"
                                   IsMuted="True" Volume="0" Stretch="Uniform" RenderTransformOrigin="0.5,0.5"
                                   MediaOpened="Video_MediaOpened" MediaFailed="Video_MediaFailed"
+                                  BufferingStarted="Video_BufferingStarted" BufferingEnded="Video_BufferingEnded"
                                   MouseLeftButtonUp="Video_Click"/>
                 </Border>
                 <Canvas x:Name="OverlayCanvas" ClipToBounds="True" SizeChanged="Overlay_SizeChanged">
