@@ -10,6 +10,7 @@ public record DetectedGame(string Exe, string Name, string? ExePath);
 /// Schaut, welches Programm gerade im Vordergrund ist, und entscheidet, ob es ein Spiel ist.
 /// Regeln: "Nie"-Liste → kein Spiel; "Immer"-Liste → Spiel; bekannte Nicht-Spiele → kein Spiel;
 /// Vollbild oder Spiele-Ordner (Steam, Epic, Riot, Roblox, Xbox) → Spiel.
+/// Ein normal maximiertes Fenster (mit Titelleiste/Rahmen) zählt nicht als Vollbild.
 /// </summary>
 public class GameDetector
 {
@@ -32,7 +33,23 @@ public class GameDetector
         "Lightshot.exe", "Snagit32.exe", "SnagitEditor.exe", "PowerToys.exe", "PowerToys.ScreenRuler.exe",
         // Videoplayer im Vollbild sind keine Spiele
         "mpv.exe", "PotPlayerMini64.exe", "Video.UI.exe", "wmplayer.exe", "msedgewebview2.exe",
+        // Chat-Programme (WhatsApp aus dem Store heisst "WhatsApp.Root.exe")
+        "WhatsApp.Root.exe", "Telegram.exe", "Signal.exe", "Slack.exe", "Skype.exe", "Element.exe",
+        "Threema.exe", "Messenger.exe", "TeamSpeak.exe", "ts3client_win64.exe", "Guilded.exe",
+        "DiscordPTB.exe", "DiscordCanary.exe", "Vesktop.exe",
+        // Weitere Browser, Mail und Store-Apps
+        "arc.exe", "thorium.exe", "librewolf.exe", "waterfox.exe", "thunderbird.exe", "HxOutlook.exe",
+        "WinStore.App.exe", "XboxPcApp.exe", "GamingServices.exe", "CalculatorApp.exe", "Notepad++.exe",
+        "SpotifyWidgetProvider.exe", "Netflix.exe", "PrimeVideo.exe", "DisneyPlus.exe", "AppleMusic.exe",
+        "obs-browser-page.exe", "Medal.exe", "NVIDIA Share.exe", "NVIDIA app.exe", "Overwolf.exe",
     };
+
+    /// <summary>Steht das Programm auf der eingebauten Liste der Nicht-Spiele?</summary>
+    public static bool IsKnownNonGame(string? exe) => !string.IsNullOrEmpty(exe) && NonGames.Contains(exe);
+
+    /// <summary>Gilt das Programm als "kein Spiel" (eingebaute Liste oder "Zählt nie als Spiel")?</summary>
+    public static bool IsExcluded(string? exe, AppSettings s)
+        => IsKnownNonGame(exe) || (!string.IsNullOrEmpty(exe) && s.NeverGames.Contains(exe, StringComparer.OrdinalIgnoreCase));
 
     /// <summary>
     /// Nur über die Vollbild-Regel erkannte Programme zählen erst, wenn sie so lange am Stück im Vordergrund waren.
@@ -152,6 +169,13 @@ public class GameDetector
 
     private static bool IsFullscreen(IntPtr hwnd)
     {
+        // Ein normal maximiertes Fenster mit Rahmen (z.B. WhatsApp, Browser) ist kein Spiel.
+        // Bei automatisch ausgeblendeter Taskleiste bedeckt so ein Fenster sonst den ganzen Monitor.
+        if (IsZoomed(hwnd))
+        {
+            var style = GetWindowLong(hwnd, -16 /* GWL_STYLE */);
+            if (LooksLikeNormalMaximizedWindow(style)) return false;
+        }
         if (!GetWindowRect(hwnd, out var r)) return false;
         var mon = MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
         var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
@@ -159,6 +183,16 @@ public class GameDetector
         // Das Fenster bedeckt den ganzen Monitor (randloses Vollbild oder echtes Vollbild)
         return r.Left <= mi.rcMonitor.Left && r.Top <= mi.rcMonitor.Top &&
                r.Right >= mi.rcMonitor.Right && r.Bottom >= mi.rcMonitor.Bottom;
+    }
+
+    /// <summary>
+    /// Maximiertes Fenster mit Titelleiste oder veränderbarem Rahmen = normales Programm.
+    /// Spiele im (randlosen) Vollbild haben beides nicht.
+    /// </summary>
+    public static bool LooksLikeNormalMaximizedWindow(uint style)
+    {
+        const uint WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x00040000;
+        return (style & WS_CAPTION) == WS_CAPTION || (style & WS_THICKFRAME) != 0;
     }
 
     private static string? GetProcessPath(uint pid)
@@ -196,6 +230,8 @@ public class GameDetector
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hWnd);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern uint GetWindowLong(IntPtr hWnd, int index);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);

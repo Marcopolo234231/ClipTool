@@ -37,7 +37,7 @@ public class RecapResult
     public int ActiveDays { get; set; }
     public List<RecapGame> Games { get; set; } = new();
     public RecapGame? TopGame => Games.FirstOrDefault();
-    public RecapGame? MostClipped => Games.Where(g => g.Clips > 0).OrderByDescending(g => g.Clips).FirstOrDefault();
+    public RecapGame? MostClipped => Games.Where(g => g.Clips > 0 && g.Name != StatsService.UnknownGame).OrderByDescending(g => g.Clips).FirstOrDefault();
 }
 
 /// <summary>Zählt Zeiten und Clips pro Tag und Spiel für den Recap (stats.json, nur lokal).</summary>
@@ -87,7 +87,7 @@ public class StatsService
         lock (_lock)
         {
             var day = Today();
-            var name = string.IsNullOrEmpty(game) ? "Unbekannt" : game;
+            var name = string.IsNullOrEmpty(game) ? UnknownGame : game;
             if (!day.Games.TryGetValue(name, out var g)) day.Games[name] = g = new GameDayStats();
             g.Clips++;
             SaveInternal();
@@ -116,7 +116,9 @@ public class StatsService
     }
 
     /// <summary>Zusammenfassung für einen Zeitraum (inklusive from und to).</summary>
-    public RecapResult GetRecap(DateTime from, DateTime to)
+    /// <param name="hideExe">Optional: Programme, die nicht als Spiel angezeigt werden sollen
+    /// (z.B. falsch erkannte Apps wie WhatsApp). Ihre Zeit fällt weg, ihre Clips zählen weiter zum Total.</param>
+    public RecapResult GetRecap(DateTime from, DateTime to, Func<string, bool>? hideExe = null)
     {
         lock (_lock)
         {
@@ -130,6 +132,11 @@ public class StatsService
                 result.BufferSeconds += day.BufferSeconds;
                 foreach (var (name, g) in day.Games)
                 {
+                    if (hideExe != null && !string.IsNullOrEmpty(g.Exe) && hideExe(g.Exe))
+                    {
+                        result.Clips += g.Clips;
+                        continue;
+                    }
                     if (!games.TryGetValue(name, out var rg)) games[name] = rg = new RecapGame { Name = name };
                     rg.PlaySeconds += g.PlaySeconds;
                     rg.ClipReadySeconds += g.ClipReadySeconds;
@@ -145,6 +152,9 @@ public class StatsService
             return result;
         }
     }
+
+    /// <summary>Name für Clips, bei denen kein Spiel erkannt wurde.</summary>
+    public const string UnknownGame = "Unbekannt";
 
     public DateTime FirstDay()
     {

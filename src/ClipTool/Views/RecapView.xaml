@@ -73,7 +73,7 @@
                                         <ColumnDefinition Width="120"/>
                                         <ColumnDefinition Width="70"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                     <ProgressBar Grid.Column="1" Maximum="{Binding Max}" Value="{Binding PlaySeconds, Mode=OneWay}" Margin="8,0,8,0" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="2" Text="{Binding PlayText}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="3" Text="{Binding ReadyText}" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource SubText}" FontSize="13"/>
