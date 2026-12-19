@@ -65,6 +65,7 @@ public partial class SettingsView : UserControl
         DiscordPresenceCheck.IsChecked = s.DiscordRichPresence;
         DiscordPresenceGameCheck.IsChecked = s.DiscordPresenceShowGame;
         DiscordAppIdBox.Text = s.DiscordAppId;
+        DiscordIdleTextBox.Text = s.DiscordIdleText;
         DiscordAppIdInfo.Visibility = s.DiscordAppId.Trim() is { Length: > 0 } id && !DiscordPresence.IsValidApplicationId(id)
             ? Visibility.Visible : Visibility.Collapsed;
         OverlaySecondsBox.Text = s.OverlaySeconds.ToString("0.#", CultureInfo.InvariantCulture);
@@ -121,6 +122,7 @@ public partial class SettingsView : UserControl
         s.DiscordRichPresence = DiscordPresenceCheck.IsChecked == true;
         s.DiscordPresenceShowGame = DiscordPresenceGameCheck.IsChecked == true;
         s.DiscordAppId = DiscordAppIdBox.Text.Trim();
+        s.DiscordIdleText = DiscordIdleTextBox.Text.Trim();
         DiscordAppIdInfo.Visibility = s.DiscordAppId.Length > 0 && !DiscordPresence.IsValidApplicationId(s.DiscordAppId)
             ? Visibility.Visible : Visibility.Collapsed;
         s.OverlaySeconds = double.TryParse(OverlaySecondsBox.Text.Replace(',', '.'), NumberStyles.Float,

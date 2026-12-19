@@ -47,6 +47,29 @@ public class DiscordPresenceTests
     }
 
     [Fact]
+    public void IdleText_WhenNoGame()
+    {
+        var a = DiscordPresence.Build(new PresenceState { ReplayActive = true, IdleText = " Chillt  ", AppStartedAt = Start });
+        Assert.Equal("Chillt", a.Details);
+        Assert.Equal("Replay-Puffer aktiv", a.State);
+        Assert.Null(DiscordPresence.Build(new PresenceState { IdleText = "Chillt", AppStartedAt = Start }).State);
+    }
+
+    [Fact]
+    public void IdleText_NotWhenGameOpen_EvenIfGameHidden()
+    {
+        Assert.Equal("Spielt Valorant", DiscordPresence.Build(new PresenceState { ReplayActive = true, Game = "Valorant", IdleText = "Chillt", AppStartedAt = Start }).Details);
+        Assert.Equal("Replay-Puffer aktiv", DiscordPresence.Build(new PresenceState { ReplayActive = true, Game = "Valorant", ShowGame = false, IdleText = "Chillt", AppStartedAt = Start }).Details);
+    }
+
+    [Fact]
+    public void IdleText_RecordingAndEditorStillWin()
+    {
+        Assert.Equal("Nimmt auf", DiscordPresence.Build(new PresenceState { Recording = true, IdleText = "Chillt", AppStartedAt = Start }).Details);
+        Assert.Equal("Schneidet Clips im Editor", DiscordPresence.Build(new PresenceState { InEditor = true, IdleText = "Chillt", AppStartedAt = Start }).Details);
+    }
+
+    [Fact]
     public void Idle()
         => Assert.Equal("Schaut Clips an", DiscordPresence.Build(new PresenceState { AppStartedAt = Start }).Details);
 

@@ -175,6 +175,10 @@
                                   IsEnabled="{Binding IsChecked, ElementName=DiscordPresenceCheck}"/>
                         <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="24,2,0,0"
                                    Text="Deine Freunde sehen in deinem Profil z.B. „Nimmt auf“ oder „Schneidet Clips im Editor“. Läuft nur über die Discord-App auf deinem PC, ohne Server. Ist Discord zu, passiert einfach nichts."/>
+                        <TextBlock Text="Eigener Text, wenn kein Spiel offen ist (leer = Standardtext)" Style="{StaticResource SubText}" Margin="24,10,0,0"/>
+                        <TextBox x:Name="DiscordIdleTextBox" Width="320" HorizontalAlignment="Left" Margin="24,6,0,0" MaxLength="128"
+                                 IsEnabled="{Binding IsChecked, ElementName=DiscordPresenceCheck}"
+                                 ToolTip="z.B. „Chillt“ oder „Schneidet Montagen“. Aufnahme und Editor haben weiterhin Vorrang."/>
                         <TextBlock Text="Eigener Name und Bild in Discord (freiwillig)" Style="{StaticResource SubText}" Margin="24,10,0,0"/>
                         <StackPanel Orientation="Horizontal" Margin="24,6,0,0">
                             <TextBox x:Name="DiscordAppIdBox" Width="200"

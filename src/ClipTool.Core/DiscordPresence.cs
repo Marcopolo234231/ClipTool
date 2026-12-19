@@ -17,6 +17,8 @@ public sealed record PresenceState
     public bool ShowGame { get; init; } = true;
     /// <summary>Seit wann ClipTool läuft (für die Zeitanzeige, wenn nicht aufgenommen wird).</summary>
     public DateTime AppStartedAt { get; init; }
+    /// <summary>Eigener Text, wenn kein Spiel offen ist (leer = Standardtext).</summary>
+    public string? IdleText { get; init; }
 }
 
 /// <summary>Der Status, so wie er in Discord erscheint.</summary>
@@ -59,6 +61,9 @@ public static class DiscordPresence
             return new DiscordActivity("Nimmt auf", game, ToUnix(s.RecordStartedAt ?? s.AppStartedAt));
         if (s.InEditor)
             return new DiscordActivity("Schneidet Clips im Editor", null, appStart);
+        // Kein Spiel offen → eigener Text, falls eingestellt
+        if (game == null && string.IsNullOrWhiteSpace(s.Game) && !string.IsNullOrWhiteSpace(s.IdleText))
+            return new DiscordActivity(Clean(s.IdleText), s.ReplayActive ? "Replay-Puffer aktiv" : null, appStart);
         if (s.ReplayActive)
             return game != null
                 ? new DiscordActivity($"Spielt {game}", "Replay-Puffer aktiv", appStart)

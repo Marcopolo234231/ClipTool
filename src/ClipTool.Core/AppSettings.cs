@@ -62,6 +62,8 @@ public class AppSettings
     /// Leer = die normale ClipTool-App.
     /// </summary>
     public string DiscordAppId { get; set; } = "";
+    /// <summary>Eigener Text in Discord, wenn gerade kein Spiel offen ist (leer = Standardtext).</summary>
+    public string DiscordIdleText { get; set; } = "";
 
     // ---------- Logo / Wasserzeichen ----------
     /// <summary>Eigenes Logo auf exportierte Videos legen (standardmässig aus).</summary>
