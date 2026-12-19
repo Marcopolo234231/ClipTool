@@ -601,12 +601,15 @@ public sealed class AppController : ObservableObject
         SettingsChanged?.Invoke();
     }
 
-    public void SaveProfile()
+    /// <summary>Profil speichern und übernehmen. Gibt eine Meldung zurück, wenn die Verknüpfungen nicht gingen.</summary>
+    public string? SaveProfile()
     {
+        var shortcutProblem = AppShortcuts.Sync(Settings.Profile);
         Settings.Save();
         App.ApplyAccent(Settings.Profile.AccentColor);
         AppBranding.Apply(Settings.Profile);
         SettingsChanged?.Invoke();
+        return shortcutProblem;
     }
 
     public void Shutdown()
