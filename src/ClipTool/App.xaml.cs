@@ -237,6 +237,18 @@ public partial class App : Application
     public void OpenEditor(string path, bool activate = true)
     {
         if (!File.Exists(path)) return;
+        // Ist der Clip schon offen, dieses Fenster nehmen statt ein zweites zu öffnen
+        // (zwei Editoren für denselben Clip schreiben sonst gleichzeitig in dieselben Ton-Zwischendateien)
+        var open = Windows.OfType<EditorWindow>().FirstOrDefault(w => string.Equals(w.ClipPath, path, StringComparison.OrdinalIgnoreCase));
+        if (open != null)
+        {
+            if (activate)
+            {
+                if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
+                open.Activate();
+            }
+            return;
+        }
         var info = Ctl.Library.CreateInfo(path);
         var editor = new EditorWindow(info) { ShowActivated = activate };
         if (activate && _main is { IsVisible: true }) editor.Owner = _main;

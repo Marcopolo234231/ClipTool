@@ -92,6 +92,7 @@ public class TrackVm : ObservableObject
 public partial class EditorWindow : Window
 {
     private readonly ClipInfo _clip;
+    public string ClipPath => _clip.Path;
     private readonly ObservableCollection<TrackVm> _tracks = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(40) };
     private AudioPreview? _audio;
