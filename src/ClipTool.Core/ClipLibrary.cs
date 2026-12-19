@@ -90,6 +90,20 @@ public class ClipLibrary
         }
     }
 
+    /// <summary>Zusatz-Infos (Spiel, Titel, Favorit …) mitnehmen, wenn ein Clip einen neuen Pfad bekommt.</summary>
+    public void MoveMeta(string oldPath, string newPath)
+    {
+        if (string.Equals(oldPath, newPath, StringComparison.OrdinalIgnoreCase)) return;
+        lock (_lock)
+        {
+            if (_meta.Remove(oldPath, out var m))
+            {
+                _meta[newPath] = m;
+                Save();
+            }
+        }
+    }
+
     private ClipMeta GetOrCreate(ClipInfo clip)
     {
         if (!_meta.TryGetValue(clip.Path, out var m))
@@ -117,7 +131,9 @@ public class ClipLibrary
     public static readonly string[] ReservedFolders = { "Exportiert", "Screenshots" };
 
     private static bool IsVideo(string file)
-        => VideoExtensions.Contains(System.IO.Path.GetExtension(file), StringComparer.OrdinalIgnoreCase);
+        => VideoExtensions.Contains(System.IO.Path.GetExtension(file), StringComparer.OrdinalIgnoreCase)
+           // Zwischendatei von „Original ersetzen“, solange der Editor noch daran schreibt
+           && !System.IO.Path.GetFileName(file).Contains(".cliptool-neu.", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Liest alle Videos im Ordner und in den Spiel-Unterordnern (eine Ebene tief).

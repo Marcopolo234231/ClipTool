@@ -209,6 +209,48 @@ public class ExportArgsTests
     }
 
     [Fact]
+    public void Separate_KeepAllTracks_behaelt_alle_Spuren_in_Reihenfolge_stumme_werden_leise()
+    {
+        var req = new ExportRequest
+        {
+            InputPath = "in.mp4", OutputPath = "out.mp4", Start = 5, End = 15,
+            Mode = ExportMode.Separate, KeepAllTracks = true,
+            Tracks = new[]
+            {
+                new ExportTrack(2, "Discord", 50, false),
+                new ExportTrack(0, "Mix", 100, false),
+                new ExportTrack(1, "Mikro", 100, true),
+                new ExportTrack(7, "Gibt es nicht", 100, false),
+            },
+        };
+        var args = Build(req);
+
+        var fc = ValueOf(args, "-filter_complex");
+        Assert.Contains("[0:a:0]volume=1[o0]", fc);
+        Assert.Contains("[0:a:1]volume=0[o1]", fc);
+        Assert.Contains("[0:a:2]volume=0.5[o2]", fc);
+        Assert.DoesNotContain("0:a:7", fc);
+        Assert.Equal(new[] { "0:v:0", "[o0]", "[o1]", "[o2]" }, Maps(args));
+        Assert.Equal("title=Mix", ValueOf(args, "-metadata:s:a:0"));
+        Assert.Contains("title=Mikro", args);
+        Assert.Contains("title=Discord", args);
+    }
+
+    [Fact]
+    public void KeepAllTracks_gilt_nur_bei_Separate()
+    {
+        var req = new ExportRequest
+        {
+            InputPath = "in.mp4", OutputPath = "out.mp4", Start = 5, End = 15,
+            Mode = ExportMode.Mixed, KeepAllTracks = true,
+            Tracks = new[] { new ExportTrack(0, "Mix", 100, true), new ExportTrack(1, "Spiel", 100, false) },
+        };
+        var fc = ValueOf(Build(req), "-filter_complex");
+        Assert.DoesNotContain("0:a:0", fc);
+        Assert.Contains("[0:a:1]", fc);
+    }
+
+    [Fact]
     public void AudioOnly_macht_MP3_ohne_Video()
     {
         var args = Build(Req(mode: ExportMode.AudioOnly));

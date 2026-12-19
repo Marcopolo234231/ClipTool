@@ -337,11 +337,11 @@
                         <TextBlock Text="Nur Ton" Margin="8,0,0,0"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="ExportSeparateButton" Click="ExportSeparate_Click" Margin="0,0,8,0" IsEnabled="False"
-                        ToolTip="Alle nicht stummen Spuren bleiben getrennt (für Premiere/DaVinci). Lautstärke wird eingerechnet.">
+                <Button x:Name="SaveButton" Click="Save_Click" Margin="0,0,8,0" IsEnabled="False"
+                        ToolTip="Als Kopie speichern oder das Original ersetzen, Tonspuren getrennt lassen oder mischen">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE8FD;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
-                        <TextBlock Text="Spuren getrennt" Margin="8,0,0,0"/>
+                        <TextBlock Text="&#xE74E;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Speichern …" Margin="8,0,0,0"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="ExportDiscordButton" Click="ExportDiscord_Click" Margin="0,0,8,0" IsEnabled="False"

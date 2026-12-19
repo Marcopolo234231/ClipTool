@@ -34,6 +34,12 @@ public class ExportRequest
     public required IReadOnlyList<ExportTrack> Tracks { get; init; }
     public ExportMode Mode { get; init; } = ExportMode.Mixed;
 
+    /// <summary>
+    /// Nur bei <see cref="ExportMode.Separate"/>: alle Spuren behalten, in der gleichen Reihenfolge wie im Original.
+    /// Stumme Spuren bleiben als leise (leere) Spur drin, damit Spur 2 auch nachher Spur 2 ist.
+    /// </summary>
+    public bool KeepAllTracks { get; init; }
+
     /// <summary>Hochformat 9:16 (TikTok/Shorts).</summary>
     public bool Vertical { get; init; }
     /// <summary>Wo der 9:16-Ausschnitt liegt: 0 = ganz links, 0.5 = Mitte, 1 = ganz rechts.</summary>
@@ -227,7 +233,12 @@ public partial class FFmpegService
         // GIFs haben keinen Ton
         var active = gif
             ? new List<ExportTrack>()
-            : req.Tracks.Where(t => !t.Muted && t.VolumePercent > 0 && t.Index < probe.AudioTrackCount).ToList();
+            : req.Mode == ExportMode.Separate && req.KeepAllTracks
+                ? req.Tracks.Where(t => t.Index >= 0 && t.Index < probe.AudioTrackCount)
+                    .GroupBy(t => t.Index).Select(g => g.First()).OrderBy(t => t.Index)
+                    .Select(t => t.Muted ? t with { VolumePercent = 0, Muted = false } : t)
+                    .ToList()
+                : req.Tracks.Where(t => !t.Muted && t.VolumePercent > 0 && t.Index < probe.AudioTrackCount).ToList();
         bool watermark = video && !string.IsNullOrWhiteSpace(req.WatermarkPath);
 
         var args = new List<string>
