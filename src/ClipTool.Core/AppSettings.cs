@@ -53,6 +53,10 @@ public class AppSettings
     public double DiscordLimitMB { get; set; } = 10;
     /// <summary>Nach jedem Clip automatisch eine Discord-Version machen und in die Zwischenablage legen.</summary>
     public bool AutoDiscordAfterClip { get; set; } = false;
+    /// <summary>In Discord anzeigen, was ClipTool gerade macht („Rich Presence“, nur lokal über die Discord-App).</summary>
+    public bool DiscordRichPresence { get; set; } = true;
+    /// <summary>Dabei auch den Namen vom Spiel zeigen.</summary>
+    public bool DiscordPresenceShowGame { get; set; } = true;
 
     // ---------- Logo / Wasserzeichen ----------
     /// <summary>Eigenes Logo auf exportierte Videos legen (standardmässig aus).</summary>

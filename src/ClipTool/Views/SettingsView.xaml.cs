@@ -62,6 +62,8 @@ public partial class SettingsView : UserControl
         RecordHotkeyBox.Text = s.RecordHotkey;
         DiscordMbBox.Text = s.DiscordLimitMB.ToString("0.#", CultureInfo.InvariantCulture);
         AutoDiscordCheck.IsChecked = s.AutoDiscordAfterClip;
+        DiscordPresenceCheck.IsChecked = s.DiscordRichPresence;
+        DiscordPresenceGameCheck.IsChecked = s.DiscordPresenceShowGame;
         OverlaySecondsBox.Text = s.OverlaySeconds.ToString("0.#", CultureInfo.InvariantCulture);
 
         AutostartCheck.IsChecked = s.StartWithWindows;
@@ -113,6 +115,8 @@ public partial class SettingsView : UserControl
         s.DiscordLimitMB = double.TryParse(DiscordMbBox.Text.Replace(',', '.'), NumberStyles.Float,
             CultureInfo.InvariantCulture, out var mb) && mb >= 1 ? mb : 10;
         s.AutoDiscordAfterClip = AutoDiscordCheck.IsChecked == true;
+        s.DiscordRichPresence = DiscordPresenceCheck.IsChecked == true;
+        s.DiscordPresenceShowGame = DiscordPresenceGameCheck.IsChecked == true;
         s.OverlaySeconds = double.TryParse(OverlaySecondsBox.Text.Replace(',', '.'), NumberStyles.Float,
             CultureInfo.InvariantCulture, out var sec) ? Math.Clamp(sec, 1, 30) : 4;
 
