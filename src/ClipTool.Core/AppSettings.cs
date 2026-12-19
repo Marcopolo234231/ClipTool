@@ -57,6 +57,11 @@ public class AppSettings
     public bool DiscordRichPresence { get; set; } = true;
     /// <summary>Dabei auch den Namen vom Spiel zeigen.</summary>
     public bool DiscordPresenceShowGame { get; set; } = true;
+    /// <summary>
+    /// Eigene Discord-Application-ID (eigene Discord-App mit eigenem Namen und Bild).
+    /// Leer = die normale ClipTool-App.
+    /// </summary>
+    public string DiscordAppId { get; set; } = "";
 
     // ---------- Logo / Wasserzeichen ----------
     /// <summary>Eigenes Logo auf exportierte Videos legen (standardmässig aus).</summary>

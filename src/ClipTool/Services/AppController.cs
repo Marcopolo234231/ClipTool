@@ -35,6 +35,7 @@ public sealed class AppController : ObservableObject
     private DateTime _lastTick = DateTime.Now;
     private readonly DateTime _appStartedAt = DateTime.Now;
     private DiscordRpcClient? _discord;
+    private string _discordAppId = "";
     private bool _shuttingDown;
     private string? _obsRecordDir;
     private bool _startedReplayOnce;
@@ -437,15 +438,18 @@ public sealed class AppController : ObservableObject
     /// <summary>Discord-Status auffrischen (oder Verbindung schliessen, wenn ausgeschaltet).</summary>
     private void UpdateDiscord()
     {
-        bool enabled = Settings.DiscordRichPresence && !string.IsNullOrEmpty(DiscordPresence.ApplicationId) && !_shuttingDown;
-        if (!enabled)
+        var appId = DiscordPresence.EffectiveApplicationId(Settings.DiscordAppId);
+        bool enabled = Settings.DiscordRichPresence && appId != "" && !_shuttingDown;
+        // Andere ID eingetragen → neu verbinden
+        if (!enabled || appId != _discordAppId)
         {
             // Pipe zu → Discord nimmt den Status von selbst weg
             _discord?.Dispose();
             _discord = null;
-            return;
+            if (!enabled) return;
         }
-        _discord ??= new DiscordRpcClient(DiscordPresence.ApplicationId);
+        _discordAppId = appId;
+        _discord ??= new DiscordRpcClient(appId);
         bool inEditor = Application.Current?.Windows.OfType<EditorWindow>().Any(w => w.IsVisible) == true;
         _discord.Set(DiscordPresence.Build(new PresenceState
         {

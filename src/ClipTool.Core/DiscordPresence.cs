@@ -28,10 +28,24 @@ public sealed record DiscordActivity(string Details, string? State, long StartUn
 public static class DiscordPresence
 {
     /// <summary>
-    /// Application ID der Discord-App (discord.com/developers/applications). Nicht geheim.
-    /// Der Name dieser Discord-App erscheint in Discord bei „Spielt …“. Leer = Rich Presence aus.
+    /// Standard-Application-ID der ClipTool-Discord-App (discord.com/developers/applications). Nicht geheim.
+    /// Der Name dieser Discord-App erscheint in Discord bei „Spielt …“.
     /// </summary>
-    public const string ApplicationId = "";
+    public const string DefaultApplicationId = "";
+
+    /// <summary>
+    /// Welche ID benutzt wird: die eigene aus den Einstellungen (falls gültig), sonst die Standard-ID.
+    /// Leer = keine ID → Rich Presence macht nichts.
+    /// </summary>
+    public static string EffectiveApplicationId(string? custom)
+    {
+        var c = (custom ?? "").Trim();
+        return IsValidApplicationId(c) ? c : DefaultApplicationId;
+    }
+
+    /// <summary>Discord-IDs sind lange Zahlen (17–20 Ziffern).</summary>
+    public static bool IsValidApplicationId(string? id)
+        => id is { Length: >= 17 and <= 20 } && id.All(char.IsAsciiDigit);
 
     /// <summary>
     /// Baut den Status. Wichtigstes zuerst: Aufnahme, dann Editor, dann Replay-Puffer.

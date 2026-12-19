@@ -106,3 +106,26 @@ public class DiscordPresenceTests
         Assert.Equal(JsonValueKind.Null, j.GetProperty("args").GetProperty("activity").ValueKind);
     }
 }
+
+public class DiscordAppIdTests
+{
+    [Theory]
+    [InlineData("1234567890123456789", true)]
+    [InlineData("12345678901234567", true)]
+    [InlineData("123", false)]
+    [InlineData("12345678901234567x", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void IsValid(string? id, bool expected) => Assert.Equal(expected, DiscordPresence.IsValidApplicationId(id));
+
+    [Fact]
+    public void Effective_UsesOwnIdIfValid()
+        => Assert.Equal("1234567890123456789", DiscordPresence.EffectiveApplicationId(" 1234567890123456789 "));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("quatsch")]
+    [InlineData(null)]
+    public void Effective_FallsBackToDefault(string? id)
+        => Assert.Equal(DiscordPresence.DefaultApplicationId, DiscordPresence.EffectiveApplicationId(id));
+}
