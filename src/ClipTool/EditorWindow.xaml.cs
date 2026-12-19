@@ -101,6 +101,8 @@ public partial class EditorWindow : Window
     private bool _exporting;
     private string? _lastExport;
     private string? _videoSource;
+    private DateTime _sourceSetAt;
+    private readonly TaskCompletionSource _mediaOpened = new();
     private DateTime _lastResync = DateTime.MinValue;
     // Wartezeit bis zum nächsten Nachziehen vom Bild. Wird länger, wenn das Bild immer wieder hinterherhinkt.
     private double _resyncWaitMs = ResyncWaitStartMs;
@@ -226,9 +228,11 @@ public partial class EditorWindow : Window
             }
 
             _videoSource = videoSource;
+            // Erst abspielen lassen und erst nach MediaOpened anhalten (siehe Video_MediaOpened).
+            // Play() und sofort Pause(), bevor das Video offen war, liess den Player manchmal 15 bis 30 s hängen.
+            _sourceSetAt = DateTime.Now;
             Video.Source = new Uri(videoSource);
             Video.Play();
-            Video.Pause();
 
             // Tonspuren auspacken (wird zwischengespeichert)
             LoadingText.Text = "Tonspuren werden vorbereitet …";
@@ -242,6 +246,14 @@ public partial class EditorWindow : Window
                 _audio = new AudioPreview(wavs);
                 foreach (var t in _tracks) _audio.SetVolume(t.Index, t.Volume, t.Muted);
                 _ = BuildWaveformsAsync(wavs);
+            }
+
+            // Warten, bis das Video wirklich offen ist (höchstens 8 s), erst dann darf man abspielen
+            if (!_mediaOpened.Task.IsCompleted)
+            {
+                LoadingText.Text = "Video wird geöffnet …";
+                await Task.WhenAny(_mediaOpened.Task, Task.Delay(8000));
+                if (!_mediaOpened.Task.IsCompleted) Log.Write("Editor: Video nach 8 s noch nicht offen");
             }
 
             LoadingText.Visibility = Visibility.Collapsed;
@@ -269,10 +281,22 @@ public partial class EditorWindow : Window
     {
         if (Video.NaturalDuration.HasTimeSpan && _duration <= 0)
             _duration = Video.NaturalDuration.TimeSpan.TotalSeconds;
+        if (!_playing)
+        {
+            Video.Pause();
+            Video.Position = TimeSpan.FromSeconds(Bar.Position);
+        }
+        Log.Write($"Editor: Video offen nach {(DateTime.Now - _sourceSetAt).TotalMilliseconds:0} ms");
+        _mediaOpened.TrySetResult();
     }
+
+    private void Video_BufferingStarted(object sender, RoutedEventArgs e) => Log.Write($"Editor: Video puffert (Position {Video.Position.TotalSeconds:0.00} s)");
+    private void Video_BufferingEnded(object sender, RoutedEventArgs e) => Log.Write($"Editor: Video puffert nicht mehr (Position {Video.Position.TotalSeconds:0.00} s)");
 
     private void Video_MediaFailed(object sender, ExceptionRoutedEventArgs e)
     {
+        Log.Write("Editor: Video konnte nicht geöffnet werden: " + e.ErrorException.Message);
+        _mediaOpened.TrySetResult();
         LoadingText.Visibility = Visibility.Visible;
         LoadingText.Text = "Das Video kann hier nicht angezeigt werden (" + e.ErrorException.Message + ").\n" +
                            "Tipp: in OBS als MP4 oder Hybrid-MP4 aufnehmen. Ton und Export funktionieren trotzdem.";
@@ -1304,10 +1328,9 @@ public partial class EditorWindow : Window
         {
             if (_videoSource != null && File.Exists(_videoSource))
             {
+                _sourceSetAt = DateTime.Now;
                 Video.Source = new Uri(_videoSource);
-                Video.Play();
-                Video.Pause();
-                Seek(Bar.Position);
+                Video.Play(); // Video_MediaOpened hält an und springt an die alte Stelle
             }
             throw;
         }
