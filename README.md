@@ -44,6 +44,19 @@ Danach öffnet ClipTool OBS automatisch im Hintergrund und startet den Replay-Pu
 - **Screenshots:** Per Hotkey (Standard F9), OBS speichert ein Bild der aktuellen Szene.
 - **Recap:** Wie lange du welches Spiel gespielt hast und wie viele Clips du gemacht hast.
 - **Profil:** Name, Profilbild und Akzentfarbe, nur lokal.
+- **Discord-Status (Rich Presence):** In deinem Discord-Profil steht „Spielt ClipTool“ und darunter z.B. „Nimmt auf · Valorant“, „Schneidet Clips im Editor“ oder „Spielt Valorant · Replay-Puffer aktiv“. Läuft nur über die Discord-App auf deinem PC, ohne Server. Wenn kein Spiel offen ist, kann dort auch ein eigener Text stehen (z.B. „Chillt“). Alles unter Einstellungen → Screenshot und Discord.
+
+### Eigener Name und eigenes Bild in Discord
+
+Statt „Spielt ClipTool“ kann dort auch dein eigener Name mit deinem Bild stehen:
+
+1. https://discord.com/developers/applications öffnen und mit Discord anmelden (oder in ClipTool den Knopf „Discord-Entwicklerseite öffnen“ nehmen)
+2. **New Application** klicken, als Namen eingeben, was in Discord stehen soll, Bedingungen annehmen, **Create**
+3. Unter **App Icon** dein Bild hochladen und speichern
+4. Die **Application ID** (lange Zahl) kopieren
+5. In ClipTool unter Einstellungen → Screenshot und Discord ins Feld „Eigener Name und Bild in Discord“ einfügen und speichern
+
+Die ID ist nicht geheim. Feld leer lassen = normale ClipTool-Anzeige.
 
 ## Wo die Daten liegen
 

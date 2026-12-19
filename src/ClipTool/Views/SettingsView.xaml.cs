@@ -62,6 +62,12 @@ public partial class SettingsView : UserControl
         RecordHotkeyBox.Text = s.RecordHotkey;
         DiscordMbBox.Text = s.DiscordLimitMB.ToString("0.#", CultureInfo.InvariantCulture);
         AutoDiscordCheck.IsChecked = s.AutoDiscordAfterClip;
+        DiscordPresenceCheck.IsChecked = s.DiscordRichPresence;
+        DiscordPresenceGameCheck.IsChecked = s.DiscordPresenceShowGame;
+        DiscordAppIdBox.Text = s.DiscordAppId;
+        DiscordIdleTextBox.Text = s.DiscordIdleText;
+        DiscordAppIdInfo.Visibility = s.DiscordAppId.Trim() is { Length: > 0 } id && !DiscordPresence.IsValidApplicationId(id)
+            ? Visibility.Visible : Visibility.Collapsed;
         OverlaySecondsBox.Text = s.OverlaySeconds.ToString("0.#", CultureInfo.InvariantCulture);
 
         AutostartCheck.IsChecked = s.StartWithWindows;
@@ -113,6 +119,12 @@ public partial class SettingsView : UserControl
         s.DiscordLimitMB = double.TryParse(DiscordMbBox.Text.Replace(',', '.'), NumberStyles.Float,
             CultureInfo.InvariantCulture, out var mb) && mb >= 1 ? mb : 10;
         s.AutoDiscordAfterClip = AutoDiscordCheck.IsChecked == true;
+        s.DiscordRichPresence = DiscordPresenceCheck.IsChecked == true;
+        s.DiscordPresenceShowGame = DiscordPresenceGameCheck.IsChecked == true;
+        s.DiscordAppId = DiscordAppIdBox.Text.Trim();
+        s.DiscordIdleText = DiscordIdleTextBox.Text.Trim();
+        DiscordAppIdInfo.Visibility = s.DiscordAppId.Length > 0 && !DiscordPresence.IsValidApplicationId(s.DiscordAppId)
+            ? Visibility.Visible : Visibility.Collapsed;
         s.OverlaySeconds = double.TryParse(OverlaySecondsBox.Text.Replace(',', '.'), NumberStyles.Float,
             CultureInfo.InvariantCulture, out var sec) ? Math.Clamp(sec, 1, 30) : 4;
 
@@ -167,6 +179,16 @@ public partial class SettingsView : UserControl
         CurrentGameText.Text = App.Ctl.CurrentGame != null
             ? $"Gerade erkannt: {App.Ctl.CurrentGame}"
             : "Gerade wird kein Spiel erkannt (ClipTool selbst zählt nie als Spiel).";
+    }
+
+    private void OpenDiscordDevPortal_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                "https://discord.com/developers/applications") { UseShellExecute = true });
+        }
+        catch (Exception ex) { Log.Write("Discord-Seite öffnen: " + ex.Message); }
     }
 
     private async void Save_Click(object sender, RoutedEventArgs e)

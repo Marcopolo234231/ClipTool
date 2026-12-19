@@ -33,6 +33,9 @@ public sealed class AppController : ObservableObject
     private string _recordHotkeyStatus = "";
     public string RecordHotkeyStatus { get => _recordHotkeyStatus; private set => Set(ref _recordHotkeyStatus, value); }
     private DateTime _lastTick = DateTime.Now;
+    private readonly DateTime _appStartedAt = DateTime.Now;
+    private DiscordRpcClient? _discord;
+    private string _discordAppId = "";
     private bool _shuttingDown;
     private string? _obsRecordDir;
     private bool _startedReplayOnce;
@@ -429,6 +432,36 @@ public sealed class AppController : ObservableObject
         var game = Games.Detect();
         CurrentGame = game?.Name;
         Stats.Tick(dt, game?.Name, ReplayActive, game?.Exe);
+        UpdateDiscord();
+    }
+
+    /// <summary>Discord-Status auffrischen (oder Verbindung schliessen, wenn ausgeschaltet).</summary>
+    private void UpdateDiscord()
+    {
+        var appId = DiscordPresence.EffectiveApplicationId(Settings.DiscordAppId);
+        bool enabled = Settings.DiscordRichPresence && appId != "" && !_shuttingDown;
+        // Andere ID eingetragen → neu verbinden
+        if (!enabled || appId != _discordAppId)
+        {
+            // Pipe zu → Discord nimmt den Status von selbst weg
+            _discord?.Dispose();
+            _discord = null;
+            if (!enabled) return;
+        }
+        _discordAppId = appId;
+        _discord ??= new DiscordRpcClient(appId);
+        bool inEditor = Application.Current?.Windows.OfType<EditorWindow>().Any(w => w.IsVisible) == true;
+        _discord.Set(DiscordPresence.Build(new PresenceState
+        {
+            Recording = RecordActive,
+            RecordStartedAt = RecordStartedAt,
+            InEditor = inEditor,
+            ReplayActive = ReplayActive,
+            Game = CurrentGame ?? _recordGame?.Name,
+            ShowGame = Settings.DiscordPresenceShowGame,
+            AppStartedAt = _appStartedAt,
+            IdleText = Settings.DiscordIdleText,
+        }));
     }
 
     private void OnReplaySaved(string path)
@@ -598,6 +631,7 @@ public sealed class AppController : ObservableObject
         App.ApplyAccent(Settings.Profile.AccentColor);
         AppBranding.Apply(Settings.Profile);
         ApplyHotkeys();
+        UpdateDiscord();
         SettingsChanged?.Invoke();
     }
 
@@ -618,6 +652,8 @@ public sealed class AppController : ObservableObject
         _tick.Stop();
         _hotkeys?.Dispose();
         _recordHotkey?.Dispose();
+        _discord?.Dispose();
+        _discord = null;
         Stats.Save();
         if (Settings.StopReplayBufferOnExit && Obs.IsConnected)
         {
