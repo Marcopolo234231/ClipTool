@@ -63,6 +63,39 @@ public class StatsServiceTests
     }
 
     [Fact]
+    public void Spielzeit_ist_nicht_die_Zeit_mit_ClipTool_offen()
+    {
+        var stats = new StatsService();
+        stats.Tick(4 * 3600, null, true);
+        stats.Tick(1800, "Roblox", true, "RobloxPlayerBeta.exe");
+        stats.Tick(1800, "Minecraft", false, "javaw.exe");
+
+        var r = stats.GetRecap(Today, Today);
+        Assert.Equal(5 * 3600, r.AppSeconds);
+        Assert.Equal(3600, r.PlaySeconds);
+        Assert.Equal(1800, r.ClipReadySeconds);
+        Assert.Equal(1, r.PlayedDays);
+    }
+
+    [Fact]
+    public void Alte_Remotedesktop_Zeit_verschwindet_auch_an_Tagen_ohne_Programmname()
+    {
+        const string rdp = "Remotedesktopverbindung";
+        WriteStats(new()
+        {
+            ["2025-01-01"] = new DayStats { AppSeconds = 9, Games = { [rdp] = new GameDayStats { PlaySeconds = 9, Exe = "mstsc.exe" } } },
+            ["2025-01-02"] = new DayStats { AppSeconds = 9, Games = { [rdp] = new GameDayStats { Clips = 1 } } },
+        });
+        var s = new AppSettings();
+        var r = new StatsService().GetRecap(new DateTime(2025, 1, 1), new DateTime(2025, 1, 2), e => GameDetector.IsExcluded(e, s));
+        Assert.Empty(r.Games);
+        Assert.Equal(0, r.PlaySeconds);
+        Assert.Equal(0, r.PlayedDays);
+        Assert.Equal(2, r.ActiveDays);
+        Assert.Equal(1, r.Clips);
+    }
+
+    [Fact]
     public void Recap_ohne_Daten_ist_leer()
     {
         var r = new StatsService().GetRecap(Today.AddDays(-7), Today);

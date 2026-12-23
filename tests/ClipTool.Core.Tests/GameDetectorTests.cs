@@ -11,6 +11,8 @@ public class GameDetectorTests
     [InlineData("Telegram.exe")]
     [InlineData("chrome.exe")]
     [InlineData("Discord.exe")]
+    [InlineData("mstsc.exe")]
+    [InlineData("msrdc.exe")]
     public void Chat_und_Browser_sind_keine_Spiele(string exe)
         => Assert.True(GameDetector.IsKnownNonGame(exe));
 
@@ -30,6 +32,26 @@ public class GameDetectorTests
         Assert.True(GameDetector.IsExcluded("irgendwas.exe", s));
         Assert.False(GameDetector.IsExcluded("Spiel.exe", s));
     }
+
+    [Fact]
+    public void Immer_Liste_geht_vor_eingebauter_Liste_aber_nicht_vor_Nie()
+    {
+        var s = new AppSettings();
+        Assert.True(GameDetector.IsExcluded("mstsc.exe", s));
+        s.AlwaysGames.Add("mstsc.exe");
+        Assert.False(GameDetector.IsExcluded("mstsc.exe", s));
+        s.NeverGames.Add("mstsc.exe");
+        Assert.True(GameDetector.IsExcluded("mstsc.exe", s));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Windows\System32\irgendwas.exe", true)]
+    [InlineData(@"c:\windows\irgendwas.exe", true)]
+    [InlineData(@"C:\WindowsGames\spiel.exe", false)]
+    [InlineData(@"D:\Spiele\Windows\spiel.exe", false)]
+    [InlineData(null, false)]
+    public void Programme_aus_dem_Windows_Ordner(string? path, bool expected)
+        => Assert.Equal(expected, GameDetector.IsInWindowsFolder(path, @"C:\Windows"));
 
     [Theory]
     [InlineData(0x16CF0000u, true)]  // normales maximiertes Fenster (Titelleiste + Rahmen)
