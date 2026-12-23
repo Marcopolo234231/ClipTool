@@ -60,5 +60,11 @@ ClickId 'PlayButton'; Start-Sleep 3; Shot 'spielt'
 Get-ChildItem "$env:APPDATA\ClipTool" -Recurse -Filter *.log | Get-Content
 Get-ChildItem "$env:LOCALAPPDATA\ClipTool" -Recurse -Filter *.log -ErrorAction SilentlyContinue | Get-Content
 "Läuft noch: $(-not $p.HasExited)"
+Stop-Process $p -Force; Start-Sleep 1
+$f="$env:APPDATA\ClipTool\settings.json"; $j = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; $j | Add-Member Theme 'light' -Force; $j | ConvertTo-Json -Depth 9 | Set-Content $f -Encoding UTF8
+$p = Start-Process out\ClipTool.exe -PassThru; Start-Sleep 8; $p.Refresh(); $h=$p.MainWindowHandle
+[U]::MoveWindow($h,0,0,1300,850,$true) | Out-Null; [U]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
+$root = [Windows.Automation.AutomationElement]::FromHandle($h)
+Card 0; Start-Sleep 5; ClickId 'AudioTool'; Shot 'hell-ton'; ClickId 'TrimTool'; Shot 'hell-kuerzen'
 Stop-Process $p -Force
 exit 0
