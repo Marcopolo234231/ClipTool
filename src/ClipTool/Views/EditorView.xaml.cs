@@ -1045,10 +1045,12 @@ public partial class EditorView : UserControl
             var f = CropRect(v);
             area = f;
             Place(CropFrame, f);
-            Place(DimTop, new Rect(v.X, v.Y, v.Width, Math.Max(0, f.Y - v.Y)));
-            Place(DimBottom, new Rect(v.X, f.Bottom, v.Width, Math.Max(0, v.Bottom - f.Bottom)));
-            Place(DimLeft, new Rect(v.X, f.Y, Math.Max(0, f.X - v.X), f.Height));
-            Place(DimRight, new Rect(f.Right, f.Y, Math.Max(0, v.Right - f.Right), f.Height));
+            // 1 px über das Video hinaus, sonst bleibt am Rand eine feine Linie vom Bild stehen
+            var o = _crop.IsFull ? v : Rect.Inflate(v, 1, 1);
+            Place(DimTop, new Rect(o.X, o.Y, o.Width, Math.Max(0, f.Y - o.Y)));
+            Place(DimBottom, new Rect(o.X, f.Bottom, o.Width, Math.Max(0, o.Bottom - f.Bottom)));
+            Place(DimLeft, new Rect(o.X, f.Y, Math.Max(0, f.X - o.X), f.Height));
+            Place(DimRight, new Rect(f.Right, f.Y, Math.Max(0, o.Right - f.Right), f.Height));
             void Handle(FrameworkElement h, double x, double y)
             {
                 Canvas.SetLeft(h, x - h.Width / 2);
