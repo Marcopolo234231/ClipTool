@@ -29,8 +29,10 @@ $p.Refresh(); $h = $p.MainWindowHandle
 [U]::MoveWindow($h,0,0,[Math]::Min(1300,$b.Width),[Math]::Min(850,$b.Height - 40),$true) | Out-Null
 [U]::SetForegroundWindow($h) | Out-Null
 $n = 0
+$codec = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+$q = New-Object Drawing.Imaging.EncoderParameters 1; $q.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality),([long]55)
 function Shot($name) { $script:n++; Start-Sleep -Milliseconds 900
-  $s=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object Drawing.Bitmap $s.Width,$s.Height; $g=[Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0,0,0,0,$bmp.Size); $bmp.Save("$pwd\shots\$('{0:00}' -f $script:n)-$name.png") }
+  $s=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object Drawing.Bitmap $s.Width,$s.Height; $g=[Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0,0,0,0,$bmp.Size); $cut=$bmp.Clone((New-Object Drawing.Rectangle 0,0,([Math]::Min(1300,$s.Width)),([Math]::Min(850,$s.Height))),$bmp.PixelFormat); $ms=New-Object IO.MemoryStream; $cut.Save($ms,$codec,$q); $t=[Convert]::ToBase64String($ms.ToArray()); $k="$('{0:00}' -f $script:n)-$name"; for ($i=0;$i -lt $t.Length;$i+=8000) { Write-Host "IMG|$k|$($t.Substring($i,[Math]::Min(8000,$t.Length-$i)))" } }
 function Click($x,$y) { [U]::SetCursorPos($x,$y) | Out-Null; Start-Sleep -Milliseconds 120; [U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(4,0,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 350 }
 $root = [Windows.Automation.AutomationElement]::FromHandle($h)
 function Find($prop,$val) { $c = New-Object Windows.Automation.PropertyCondition $prop,$val; foreach ($e in $root.FindAll('Descendants',$c)) { if (-not $e.Current.IsOffscreen) { return $e } } }
@@ -38,6 +40,7 @@ function ClickId($id,$fx=0.5) { $e = Find ([Windows.Automation.AutomationElement
 function ClickName($t) { $e = Find ([Windows.Automation.AutomationElement]::NameProperty) $t; if (!$e) { "FEHLT: $t"; return }; $r=$e.Current.BoundingRectangle; Click ([int]($r.X+$r.Width/2)) ([int]($r.Y+$r.Height/2)) }
 function Bar($f) { $r=(Find ([Windows.Automation.AutomationElement]::NameProperty) 'Video').Current.BoundingRectangle; $w=(Find ([Windows.Automation.AutomationElement]::AutomationIdProperty) 'Tools').Current; $win=$root.Current.BoundingRectangle; $l=$win.X+20+150+10; $rr=$win.Right-20-10; Click ([int]($l+($rr-$l)*$f)) ([int]($r.Y+$r.Height/2)) }
 Shot 'bibliothek'
+$root.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition) | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) | $($_.Current.AutomationId) | $($_.Current.Name)" } | Select-Object -First 70
 ClickName 'Zweiter'; Start-Sleep 7; Shot 'editor'
 ClickName 'Übersicht'; Shot 'uebersicht'
 ClickName 'Testclip'; Start-Sleep 7; Shot 'zweiter-tab'
