@@ -28,7 +28,7 @@ Alles bleibt auf deinem PC. Es gibt kein Konto und keine Cloud. Die einzige Verb
 4. **Spuren zuteilen:** Im Audiomixer auf das Zahnrad → „Erweiterte Audioeigenschaften“. Spur 1 bei allen Quellen anhaken (das ist der Gesamtmix), und dazu jede Quelle auf ihre eigene Spur legen, z.B. Spiel = 2, Discord = 3, Spotify = 4, Mikrofon = 5.
 5. **Ausgabe:** Einstellungen → Ausgabe → Ausgabemodus „Erweitert“. Im Tab „Aufnahme“ die Spuren 1–5 anhaken, als Format MP4 oder Hybrid-MP4 wählen und als Encoder den deiner Grafikkarte nehmen (NVENC, AMD HW oder QuickSync, am besten H.264).
 6. **Replay-Puffer:** Im Tab „Wiederholungspuffer“ aktivieren und die Länge einstellen, z.B. 60 Sekunden.
-7. **Hotkey:** Einstellungen → Hotkeys → „Wiederholung speichern“, z.B. F8.
+7. **Hotkey:** In OBS unter Einstellungen → Hotkeys → „Wiederholung speichern“, z.B. F8. Oder stattdessen in ClipTool unter Einstellungen → Clip und Replay-Puffer. Ist an beiden Orten dieselbe Taste eingestellt, wird der Clip trotzdem nur einmal gespeichert.
 8. In ClipTool unter Einstellungen → Tonspuren die Namen der Spuren eintragen.
 
 Danach öffnet ClipTool OBS automatisch im Hintergrund und startet den Replay-Puffer. Im Spiel F8 drücken, und schon ist der Clip gespeichert.
@@ -42,6 +42,7 @@ Danach öffnet ClipTool OBS automatisch im Hintergrund und startet den Replay-Pu
 - **Editor:** Zuschneiden, Lautstärke pro Spur mit Regler (0–400 %) und %-Feld ohne Obergrenze, Stumm-Knopf. Dazu Effekte: Hochformat 9:16 für TikTok/Shorts, Text auf dem Video. Tempo für beliebig viele Teile (25 % bis 200 %, mit Ton) und Teile rausschneiden (in der Vorschau übersprungen). Eigenes Logo/Wasserzeichen in einer Ecke (standardmässig aus). Bild für Bild vor und zurück (Tasten , und . oder Strg+Pfeil). Export auch als GIF.
 - **Export:** MP4 mit gemischtem Ton (zum Teilen), „Speichern …“ (als Kopie oder übers Original, das alte Original kommt in den Papierkorb; Tonspuren getrennt lassen oder zu einer mischen), nur Ton als MP3, und „Für Discord“ (wird so klein gerechnet, dass es unters Upload-Limit passt, und landet direkt in der Zwischenablage → in Discord Strg+V).
 - **Screenshots:** Per Hotkey (Standard F9), OBS speichert ein Bild der aktuellen Szene.
+- **Hotkeys und Knöpfe:** Clip speichern, Screenshot, Aufnahme starten/stoppen, Aufnahme pausieren und Replay-Puffer ein/aus gehen per Knopf links, im Tray-Menü oder mit einer eigenen Taste. ClipTool liest dafür die Hotkeys aus deinem OBS-Profil (nur lesen) und überlässt OBS die Tasten, die dort schon dasselbe machen.
 - **Recap:** Wie lange du welches Spiel gespielt hast und wie viele Clips du gemacht hast. Gezählt wird nur die Zeit, in der ein Spiel im Vordergrund ist, nicht wie lange ClipTool offen war.
 - **Profil:** Name, Profilbild und Statistik, nur lokal.
 - **Anpassen:** Eigener Menüpunkt für das Aussehen: sechs Farbschemas (auch ein helles), eigene Hintergrund- und Akzentfarbe, eigener App-Name, eigenes App-Bild und Verknüpfungen. Farben ändern sich sofort.

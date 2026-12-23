@@ -66,20 +66,39 @@
                             <TextBlock x:Name="GameText" Text="Kein Spiel erkannt" Style="{StaticResource SubText}" Margin="17,6,0,0" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Border>
-                    <Button x:Name="SaveClipButton" Style="{StaticResource AccentButton}" Click="SaveClip_Click" Margin="0,0,0,6">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE714;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Foreground="{DynamicResource OnAccentBrush}"/>
-                            <TextBlock Text="Clip speichern" Margin="8,0,0,0" Foreground="{DynamicResource OnAccentBrush}"/>
-                        </StackPanel>
-                    </Button>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="SaveClipButton" Style="{StaticResource AccentButton}" Click="SaveClip_Click" ToolTipService.ShowOnDisabled="True">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE714;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Foreground="{DynamicResource OnAccentBrush}"/>
+                                <TextBlock Text="Clip speichern" Margin="8,0,0,0" Foreground="{DynamicResource OnAccentBrush}"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ScreenshotButton" Grid.Column="1" Margin="6,0,0,0" Click="Screenshot_Click">
+                            <TextBlock Text="&#xE722;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                        </Button>
+                    </Grid>
                     <Button x:Name="ReplayButton" Content="Replay-Puffer starten" Click="ToggleReplay_Click" Margin="0,0,0,6"/>
-                    <Button x:Name="RecordButton" Click="ToggleRecord_Click">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock x:Name="RecordButtonIcon" Text="&#xE7C8;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource DangerBrush}"/>
-                            <TextBlock x:Name="RecordButtonText" Text="Aufnahme starten" Margin="8,0,0,0"/>
-                        </StackPanel>
-                    </Button>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="RecordButton" Click="ToggleRecord_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="RecordButtonIcon" Text="&#xE7C8;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource DangerBrush}"/>
+                                <TextBlock x:Name="RecordButtonText" Text="Aufnahme starten" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <!-- Nur sichtbar, solange eine Aufnahme läuft -->
+                        <Button x:Name="RecordPauseButton" Grid.Column="1" Margin="6,0,0,0" Click="ToggleRecordPause_Click" Visibility="Collapsed">
+                            <TextBlock x:Name="RecordPauseIcon" Text="&#xE769;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                        </Button>
+                    </Grid>
                 </StackPanel>
 
                 <!-- Menü -->
