@@ -107,8 +107,9 @@ public sealed class HotkeyCenter : IDisposable
         {
             var names = string.Join(" und ", slot.Obs.Where(o => conflicts.Contains(o.Id)).Select(o => $"„{o.Label}“"));
             var missing = slot.Obs.Where(o => !conflicts.Contains(o.Id)).Select(o => o.Label).FirstOrDefault();
-            return $"„{text}“ macht in OBS schon {names}. ClipTool überlässt die Taste OBS, damit es nicht doppelt passiert." +
-                   (missing == null ? "" : $" Leg in OBS dieselbe Taste auch auf „{missing}“, oder nimm hier eine andere.");
+            return missing == null
+                ? $"Aktiv: {text} (über OBS, dort liegt die Taste auch auf {names}). Es passiert also nur einmal."
+                : $"⚠ „{text}“ liegt in OBS nur auf {names}. Leg sie in OBS auch auf „{missing}“, oder nimm hier eine andere Taste.";
         }
 
         slot.Manager ??= new HotkeyManager();

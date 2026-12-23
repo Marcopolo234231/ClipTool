@@ -665,6 +665,13 @@ public sealed class AppController : ObservableObject
         Library.SetMeta(path, meta);
     }
 
+    /// <summary>Neue Tasten speichern. Belegt werden sie, sobald man das Eingabefeld verlässt.</summary>
+    public void SaveHotkeys()
+    {
+        Settings.Save();
+        SettingsChanged?.Invoke();
+    }
+
     public void SaveSettings(AppSettings s)
     {
         Settings = s;
