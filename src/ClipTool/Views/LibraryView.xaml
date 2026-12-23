@@ -37,7 +37,7 @@
         <!-- Kopf -->
         <DockPanel Grid.Row="0" Margin="0,0,0,14">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBox x:Name="SearchBox" Width="220" TextChanged="Search_TextChanged" ToolTip="Nach Name, Spiel oder Dateiname suchen"/>
+                <TextBox x:Name="SearchBox" Width="160" TextChanged="Search_TextChanged" ToolTip="Nach Name, Spiel oder Dateiname suchen"/>
                 <Button x:Name="SortButton" Margin="8,0,0,0" Click="Sort_Click" ToolTip="Sortieren">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE8CB;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
@@ -48,6 +48,12 @@
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE762;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
                         <TextBlock x:Name="SelectText" Text="Auswählen" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <Button Margin="6,0,0,0" Click="OpenExports_Click" ToolTip="Ordner mit deinen exportierten Videos öffnen">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xEDE1;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Exporte" Margin="8,0,0,0"/>
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Margin="8,0,0,0" ToolTip="Aktualisieren" Click="Refresh_Click"/>
