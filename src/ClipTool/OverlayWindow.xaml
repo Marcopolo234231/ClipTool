@@ -14,14 +14,14 @@
         <StackPanel Orientation="Horizontal">
             <Grid Width="38" Height="38">
                 <Border x:Name="IconCircle" CornerRadius="19" Background="{DynamicResource AccentBrush}">
-                    <TextBlock x:Name="IconGlyph" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="White" FontSize="17"
+                    <TextBlock x:Name="IconGlyph" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource OnAccentBrush}" FontSize="17"
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <!-- Kleines Häkchen unten rechts, wenn im Kreis das eigene App-Bild ist -->
                 <Border x:Name="CheckBadge" Width="16" Height="16" CornerRadius="8" Background="{DynamicResource AccentBrush}"
                         BorderBrush="#161920" BorderThickness="1.5" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                         Margin="0,0,-3,-3" Visibility="Collapsed">
-                    <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="White" FontSize="8"
+                    <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource OnAccentBrush}" FontSize="8"
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
             </Grid>

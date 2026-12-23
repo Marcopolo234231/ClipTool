@@ -10,53 +10,13 @@ namespace ClipTool.Views;
 
 public partial class ProfileView : UserControl
 {
-    private static readonly string[] AccentColors =
-        { "#7C5CFF", "#4EA8FF", "#2DD4BF", "#3DDC97", "#FFB547", "#FF7A45", "#FF5C7A", "#F472B6" };
-
-    private string _selectedColor;
-
     public ProfileView()
     {
         InitializeComponent();
-        _selectedColor = App.Ctl.Settings.Profile.AccentColor;
         NameBox.Text = App.Ctl.Settings.Profile.Name;
         DataPathText.Text = AppPaths.DataDir;
-        AppNameBox.MaxLength = UserProfile.MaxAppNameLength;
-        AppNameBox.Text = App.Ctl.Settings.Profile.AppName;
-        StartMenuShortcutCheck.IsChecked = App.Ctl.Settings.Profile.StartMenuShortcut;
-        DesktopShortcutCheck.IsChecked = App.Ctl.Settings.Profile.DesktopShortcut;
-        BuildColors();
         UpdateAvatar();
-        UpdateAppIcon();
         IsVisibleChanged += (_, _) => { if (IsVisible) UpdateStats(); };
-    }
-
-    private void BuildColors()
-    {
-        ColorPanel.Children.Clear();
-        foreach (var hex in AccentColors)
-        {
-            var color = UiHelpers.ParseColor(hex, Colors.Purple);
-            var selected = string.Equals(hex, _selectedColor, StringComparison.OrdinalIgnoreCase);
-            var dot = new Ellipse
-            {
-                Width = 30,
-                Height = 30,
-                Fill = new SolidColorBrush(color),
-                Stroke = selected ? Brushes.White : Brushes.Transparent,
-                StrokeThickness = 3,
-                Margin = new Thickness(0, 0, 10, 0),
-                Cursor = System.Windows.Input.Cursors.Hand,
-                ToolTip = hex,
-            };
-            dot.MouseLeftButtonUp += (_, _) =>
-            {
-                _selectedColor = hex;
-                App.ApplyAccent(hex); // gleich Vorschau zeigen
-                BuildColors();
-            };
-            ColorPanel.Children.Add(dot);
-        }
     }
 
     private void UpdateAvatar()
@@ -142,88 +102,9 @@ public partial class ProfileView : UserControl
     {
         var p = App.Ctl.Settings.Profile;
         p.Name = NameBox.Text.Trim();
-        p.AccentColor = _selectedColor;
         App.Ctl.SaveProfile();
         UpdateAvatar();
         SavedText.Text = "Gespeichert ✓";
-    }
-
-    // ---------- App-Name und Bild ----------
-
-    private void UpdateAppIcon()
-    {
-        var img = UiHelpers.LoadImage(App.Ctl.Settings.Profile.AppIconPath, 160);
-        if (img != null)
-        {
-            AppIconBox.Background = new ImageBrush(img) { Stretch = Stretch.UniformToFill };
-            AppIconGlyph.Visibility = Visibility.Collapsed;
-            RemoveAppIconButton.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            AppIconBox.SetResourceReference(Border.BackgroundProperty, "AccentGradient");
-            AppIconGlyph.Visibility = Visibility.Visible;
-            RemoveAppIconButton.Visibility = Visibility.Collapsed;
-        }
-    }
-
-    private async void ChooseAppIcon_Click(object sender, RoutedEventArgs e)
-    {
-        var dlg = new OpenFileDialog { Title = "App-Bild wählen", Filter = AvatarImporter.FileFilter };
-        if (dlg.ShowDialog() == true) await SetAppIconAsync(dlg.FileName);
-    }
-
-    private async void AppIcon_Drop(object sender, DragEventArgs e)
-    {
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
-            await SetAppIconAsync(files[0]);
-    }
-
-    private async Task SetAppIconAsync(string source)
-    {
-        try
-        {
-            var p = App.Ctl.Settings.Profile;
-            var newFile = await AvatarImporter.ImportAsync(source, App.Ctl.FFmpeg, "appicon");
-            if (p.AppIconPath != null && File.Exists(p.AppIconPath)) try { File.Delete(p.AppIconPath); } catch { }
-            p.AppIconFile = newFile;
-            var problem = App.Ctl.SaveProfile();
-            UpdateAppIcon();
-            AppSavedText.Text = problem ?? "Bild übernommen ✓";
-        }
-        catch (Exception ex)
-        {
-            Dialog.Show(ex.Message, "App-Bild", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-
-    private void RemoveAppIcon_Click(object sender, RoutedEventArgs e)
-    {
-        var p = App.Ctl.Settings.Profile;
-        try { if (p.AppIconPath != null) File.Delete(p.AppIconPath); } catch { }
-        p.AppIconFile = "";
-        var problem = App.Ctl.SaveProfile();
-        UpdateAppIcon();
-        AppSavedText.Text = problem ?? "Normales Symbol ✓";
-    }
-
-    private void SaveAppName_Click(object sender, RoutedEventArgs e)
-    {
-        var p = App.Ctl.Settings.Profile;
-        p.AppName = UserProfile.CleanAppName(AppNameBox.Text);
-        AppNameBox.Text = p.AppName;
-        AppSavedText.Text = App.Ctl.SaveProfile() ?? "Gespeichert ✓";
-    }
-
-    private void ShortcutCheck_Click(object sender, RoutedEventArgs e)
-    {
-        var p = App.Ctl.Settings.Profile;
-        p.StartMenuShortcut = StartMenuShortcutCheck.IsChecked == true;
-        p.DesktopShortcut = DesktopShortcutCheck.IsChecked == true;
-        var problem = App.Ctl.SaveProfile();
-        AppSavedText.Text = problem ?? (p.StartMenuShortcut || p.DesktopShortcut
-            ? $"Verknüpfung „{ShortcutNaming.FileName(p.DisplayAppName)}“ angelegt ✓"
-            : "Verknüpfung entfernt ✓");
     }
 
     private void OpenData_Click(object sender, RoutedEventArgs e) => UiHelpers.ShowInExplorer(AppPaths.DataDir);

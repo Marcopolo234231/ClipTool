@@ -44,7 +44,8 @@ Danach öffnet ClipTool OBS automatisch im Hintergrund und startet den Replay-Pu
 - **Screenshots:** Per Hotkey (Standard F9), OBS speichert ein Bild der aktuellen Szene.
 - **Hotkeys und Knöpfe:** Clip speichern, Screenshot, Aufnahme starten/stoppen, Aufnahme pausieren und Replay-Puffer ein/aus gehen per Knopf links, im Tray-Menü oder mit einer eigenen Taste. ClipTool liest dafür die Hotkeys aus deinem OBS-Profil (nur lesen) und überlässt OBS die Tasten, die dort schon dasselbe machen.
 - **Recap:** Wie lange du welches Spiel gespielt hast und wie viele Clips du gemacht hast. Gezählt wird nur die Zeit, in der ein Spiel im Vordergrund ist, nicht wie lange ClipTool offen war.
-- **Profil:** Name, Profilbild und Akzentfarbe, nur lokal.
+- **Profil:** Name, Profilbild und Statistik, nur lokal.
+- **Anpassen:** Eigener Menüpunkt für das Aussehen: sechs Farbschemas (auch ein helles), eigene Hintergrund- und Akzentfarbe, eigener App-Name, eigenes App-Bild und Verknüpfungen. Farben ändern sich sofort.
 - **Discord-Status (Rich Presence):** In deinem Discord-Profil steht „Spielt ClipTool“ und darunter z.B. „Nimmt auf · Valorant“, „Schneidet Clips im Editor“ oder „Spielt Valorant · Replay-Puffer aktiv“. Läuft nur über die Discord-App auf deinem PC, ohne Server. Wenn kein Spiel offen ist, kann dort auch ein eigener Text stehen (z.B. „Chillt“). Alles unter Einstellungen → Screenshot und Discord.
 
 ### Eigener Name und eigenes Bild in Discord

@@ -76,7 +76,7 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border x:Name="CardBorder" Width="262" Margin="0,0,14,14" CornerRadius="12" Background="{StaticResource CardBrush}"
+                            <Border x:Name="CardBorder" Width="262" Margin="0,0,14,14" CornerRadius="12" Background="{DynamicResource CardBrush}"
                                     BorderThickness="2" BorderBrush="Transparent"
                                     Cursor="Hand" MouseLeftButtonUp="Card_Click" ContextMenuOpening="Card_ContextMenuOpening">
                                 <Border.ContextMenu>
@@ -125,7 +125,7 @@
                             </Border>
                             <DataTemplate.Triggers>
                                 <Trigger SourceName="CardBorder" Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="CardBorder" Property="Background" Value="{StaticResource CardHoverBrush}"/>
+                                    <Setter TargetName="CardBorder" Property="Background" Value="{DynamicResource CardHoverBrush}"/>
                                     <Setter TargetName="PlayOverlay" Property="Visibility" Value="Visible"/>
                                 </Trigger>
                                 <DataTrigger Binding="{Binding SelectMode}" Value="True">
@@ -145,7 +145,7 @@
                 </ItemsControl>
 
                 <StackPanel x:Name="EmptyHint" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,80,0,0">
-                    <TextBlock Text="&#xE714;" FontFamily="{StaticResource IconFont}" FontSize="40" HorizontalAlignment="Center" Foreground="{StaticResource SubTextBrush}"/>
+                    <TextBlock Text="&#xE714;" FontFamily="{StaticResource IconFont}" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource SubTextBrush}"/>
                     <TextBlock x:Name="EmptyTitle" Text="Noch keine Clips" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,0"/>
                     <TextBlock x:Name="EmptyText" Style="{StaticResource SubText}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,6,0,0" TextWrapping="Wrap" MaxWidth="420"/>
                 </StackPanel>
@@ -154,7 +154,7 @@
 
         <!-- Leiste für ausgewählte Clips -->
         <Border x:Name="SelectionBar" Grid.Row="4" Visibility="Collapsed" Margin="0,10,0,0" CornerRadius="12" Padding="16,10"
-                Background="{StaticResource CardHoverBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
+                Background="{DynamicResource CardHoverBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button Content="Alle" Click="SelectAll_Click" Margin="0,0,6,0" ToolTip="Alle sichtbaren Clips auswählen (Strg+A)"/>
@@ -176,9 +176,9 @@
                             <TextBlock Text="Zu Sammlung" Margin="8,0,0,0"/>
                         </StackPanel>
                     </Button>
-                    <Button Click="SelectionDelete_Click" Margin="0,0,6,0" Background="#3A1C24" BorderBrush="#5A2633">
+                    <Button Click="SelectionDelete_Click" Margin="0,0,6,0" Background="{DynamicResource DangerSoftBrush}" BorderBrush="{DynamicResource DangerLineBrush}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE74D;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Foreground="{StaticResource DangerBrush}"/>
+                            <TextBlock Text="&#xE74D;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Foreground="{DynamicResource DangerBrush}"/>
                             <TextBlock Text="Löschen" Margin="8,0,0,0"/>
                         </StackPanel>
                     </Button>

@@ -41,6 +41,7 @@ public partial class MainWindow : Window
             {
                 "recap" => new RecapView(),
                 "profile" => new ProfileView(),
+                "customize" => new CustomizeView(),
                 "settings" => new SettingsView(),
                 _ => new LibraryView(),
             };
@@ -52,9 +53,9 @@ public partial class MainWindow : Window
     private void UpdateStatus()
     {
         var c = App.Ctl;
-        ObsDot.Fill = (Brush)FindResource(c.ObsConnected ? "SuccessBrush" : "DangerBrush");
+        ObsDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, c.ObsConnected ? "SuccessBrush" : "DangerBrush");
         ObsText.Text = c.ObsStatus;
-        ReplayDot.Fill = (Brush)FindResource(c.ReplayActive ? "SuccessBrush" : "SubTextBrush");
+        ReplayDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, c.ReplayActive ? "SuccessBrush" : "SubTextBrush");
         ReplayText.Text = c.ReplayActive ? "Replay-Puffer läuft" : "Replay-Puffer aus";
         GameText.Text = c.CurrentGame != null ? "Erkannt: " + c.CurrentGame : "Kein Spiel erkannt";
         ReplayButton.Content = c.ReplayActive ? "Replay-Puffer stoppen" : "Replay-Puffer starten";
