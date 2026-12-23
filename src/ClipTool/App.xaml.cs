@@ -53,7 +53,7 @@ public partial class App : Application
 
         bool firstRun = !File.Exists(AppPaths.SettingsFile);
         Ctl = new AppController();
-        ApplyAccent(Ctl.Settings.Profile.AccentColor);
+        ApplyTheme(Ctl.Settings.Profile);
         AppBranding.Apply(Ctl.Settings.Profile);
 
         // Verknüpfungen mit eigenem Namen nachführen (z.B. wenn die exe verschoben wurde)
@@ -275,14 +275,39 @@ public partial class App : Application
         base.OnExit(e);
     }
 
-    /// <summary>Setzt die Akzentfarbe für die ganze App (aus dem Profil).</summary>
-    public static void ApplyAccent(string hex)
+    /// <summary>
+    /// Setzt Farbschema und Akzentfarbe für die ganze App (Anpassen → Design). Die Farben werden als
+    /// Ressourcen ersetzt, alles mit DynamicResource ändert sich sofort, ohne Neustart.
+    /// </summary>
+    public static void ApplyTheme(UserProfile profile)
     {
-        var c = UiHelpers.ParseColor(hex, Color.FromRgb(0x7C, 0x5C, 0xFF));
-        var brush = new SolidColorBrush(c);
-        brush.Freeze();
-        Current.Resources["AccentBrush"] = brush;
+        var t = ThemePalette.Create(profile);
+        static Color ToColor(Rgb x) => Color.FromRgb(x.R, x.G, x.B);
+        static void SetBrush(string key, Rgb x)
+        {
+            var b = new SolidColorBrush(ToColor(x));
+            b.Freeze();
+            Current.Resources[key] = b;
+        }
+        SetBrush("BgBrush", t.Bg);
+        SetBrush("PanelBrush", t.Panel);
+        SetBrush("CardBrush", t.Card);
+        SetBrush("CardHoverBrush", t.CardHover);
+        SetBrush("LineBrush", t.Line);
+        SetBrush("MenuBrush", t.Menu);
+        SetBrush("TextBrush", t.Text);
+        SetBrush("SubTextBrush", t.SubText);
+        SetBrush("ScrollBrush", t.Scroll);
+        SetBrush("KnobBrush", t.Knob);
+        SetBrush("DangerBrush", t.Danger);
+        SetBrush("DangerSoftBrush", t.DangerSoft);
+        SetBrush("DangerLineBrush", t.DangerLine);
+        SetBrush("SuccessBrush", t.Success);
+        SetBrush("WarnBrush", t.Warn);
+        SetBrush("AccentBrush", t.Accent);
+        SetBrush("OnAccentBrush", t.OnAccent);
 
+        var c = ToColor(t.Accent);
         // Verlauf: Akzentfarbe → etwas hellere, leicht verschobene Farbe
         var c2 = Color.FromRgb((byte)Math.Min(255, c.R * 0.75 + 40), (byte)Math.Min(255, c.G * 0.85 + 50), (byte)Math.Min(255, c.B * 0.9 + 30));
         var grad = new LinearGradientBrush(c, c2, new Point(0, 0), new Point(1, 1));

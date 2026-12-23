@@ -127,6 +127,25 @@
                     </StackPanel>
                 </Border>
 
+                <!-- ===== Clip-Hotkeys ===== -->
+                <TextBlock Text="Clip und Replay-Puffer" Style="{StaticResource H2}"/>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Tastenkombination, um einen Clip zu speichern (ins Feld klicken und Taste drücken, Entf = aus)" Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,0,0,0"/>
+                        <TextBox x:Name="ClipHotkeyBox" Width="200" HorizontalAlignment="Left" Margin="0,6,0,0" IsReadOnly="True" PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                 GotKeyboardFocus="HotkeyBox_GotFocus" LostKeyboardFocus="HotkeyBox_LostFocus"
+                                 ToolTip="Klick rein und drück die Taste(n), z.B. F8 oder Strg+Shift+C"/>
+                        <TextBlock x:Name="ClipHotkeyInfo" Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Text="Tastenkombination, um den Replay-Puffer zu starten und zu stoppen (ins Feld klicken und Taste drücken, Entf = aus)" Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                        <TextBox x:Name="ReplayHotkeyBox" Width="200" HorizontalAlignment="Left" Margin="0,6,0,0" IsReadOnly="True" PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                 GotKeyboardFocus="HotkeyBox_GotFocus" LostKeyboardFocus="HotkeyBox_LostFocus"
+                                 ToolTip="Klick rein und drück die Taste(n), z.B. F7"/>
+                        <TextBlock x:Name="ReplayHotkeyInfo" Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,10,0,0"
+                                   Text="Du kannst hier ruhig dieselbe Taste nehmen wie in OBS. ClipTool merkt das und überlässt sie dann OBS, der Clip wird also nur einmal gespeichert."/>
+                    </StackPanel>
+                </Border>
+
                 <!-- ===== Aufnahme ===== -->
                 <TextBlock Text="Aufnahme" Style="{StaticResource H2}"/>
                 <Border Style="{StaticResource Card}">
@@ -138,8 +157,13 @@
                                      ToolTip="Klick rein und drück die Taste(n), z.B. F10 oder Strg+Shift+R"/>
                         </StackPanel>
                         <TextBlock x:Name="RecordHotkeyInfo" Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,2,0,0"
-                                   Text="Anders als ein Clip nimmt die Aufnahme alles auf, bis du sie wieder stoppst. Beim Starten und Stoppen kommt ein Popup, auch wenn du die Aufnahme direkt in OBS startest. Die Datei landet im Aufnahme-Ordner von OBS und taucht danach in der Bibliothek auf."/>
+                        <TextBlock Text="Tastenkombination, um die Aufnahme zu pausieren und fortzusetzen (ins Feld klicken und Taste drücken, Entf = aus)" Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                        <TextBox x:Name="RecordPauseHotkeyBox" Width="200" HorizontalAlignment="Left" Margin="0,6,0,0" IsReadOnly="True" PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                 GotKeyboardFocus="HotkeyBox_GotFocus" LostKeyboardFocus="HotkeyBox_LostFocus"
+                                 ToolTip="Klick rein und drück die Taste(n), z.B. F11"/>
+                        <TextBlock x:Name="RecordPauseHotkeyInfo" Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,10,0,0"
+                                   Text="Anders als ein Clip nimmt die Aufnahme alles auf, bis du sie wieder stoppst. Beim Starten und Stoppen kommt ein Popup, auch wenn du die Aufnahme direkt in OBS startest. Die Datei landet im Aufnahme-Ordner von OBS und taucht danach in der Bibliothek auf. Solange die Aufnahme pausiert ist, kann OBS meistens keine Clips speichern."/>
                     </StackPanel>
                 </Border>
 
@@ -154,7 +178,7 @@
                                      ToolTip="Klick rein und drück die Taste(n), z.B. F9 oder Strg+Shift+S"/>
                             <Button Content="Screenshot testen" Margin="10,0,0,0" Click="TestScreenshot_Click"/>
                         </StackPanel>
-                        <TextBlock x:Name="HotkeyInfo" Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ScreenshotHotkeyInfo" Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                         <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,2,0,12"
                                    Text="Screenshots macht OBS von der aktuellen Szene. Sie landen im Unterordner „Screenshots“ im Clip-Ordner."/>
 
@@ -186,7 +210,7 @@
                                      ToolTip="Application ID deiner eigenen Discord-App. Leer = normale ClipTool-Anzeige"/>
                             <Button Content="Discord-Entwicklerseite öffnen" Margin="10,0,0,0" Click="OpenDiscordDevPortal_Click"/>
                         </StackPanel>
-                        <TextBlock x:Name="DiscordAppIdInfo" Style="{StaticResource SubText}" Foreground="#FF6B6B" Margin="24,4,0,0" TextWrapping="Wrap" Visibility="Collapsed"
+                        <TextBlock x:Name="DiscordAppIdInfo" Style="{StaticResource SubText}" Foreground="{DynamicResource DangerBrush}" Margin="24,4,0,0" TextWrapping="Wrap" Visibility="Collapsed"
                                    Text="Das sieht nicht wie eine Application ID aus (eine lange Zahl). Es wird die normale ClipTool-Anzeige benutzt."/>
                         <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="24,2,0,0"
                                    Text="Leer lassen = in Discord steht „Spielt ClipTool“. Für einen eigenen Namen und ein eigenes Bild: 1. Entwicklerseite öffnen und mit Discord anmelden, 2. „New Application“ und als Namen deinen App-Namen eingeben, 3. unter „Rich Presence“ → „Art Assets“ dein Bild hochladen und es „logo“ nennen, 4. die „Application ID“ kopieren und hier einfügen, 5. Speichern."/>
@@ -227,7 +251,7 @@
         </ScrollViewer>
 
         <!-- Speichern -->
-        <Border Grid.Row="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+        <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
             <StackPanel Orientation="Horizontal">
                 <Button Content="Speichern" Style="{StaticResource AccentButton}" Click="Save_Click" Padding="22,8"/>
                 <Button Content="Zurücksetzen" Margin="8,0,0,0" Click="Revert_Click" ToolTip="Ungespeicherte Änderungen verwerfen"/>

@@ -46,9 +46,20 @@ public class AppSettings
     /// <summary>Tastenkombination für Screenshots, z.B. "F9" oder "Ctrl+Shift+S". Leer = aus.</summary>
     public string ScreenshotHotkey { get; set; } = "F9";
 
+    // ---------- Clip ----------
+    /// <summary>
+    /// Tastenkombination, um einen Clip zu speichern, z.B. "F8". Leer = aus.
+    /// Liegt dieselbe Taste schon in OBS auf „Wiederholung speichern“, macht es nur OBS.
+    /// </summary>
+    public string ClipHotkey { get; set; } = "";
+    /// <summary>Tastenkombination, um den Replay-Puffer zu starten/stoppen. Leer = aus.</summary>
+    public string ReplayHotkey { get; set; } = "";
+
     // ---------- Aufnahme ----------
     /// <summary>Tastenkombination, um eine normale Aufnahme zu starten/stoppen, z.B. "F10". Leer = aus.</summary>
     public string RecordHotkey { get; set; } = "";
+    /// <summary>Tastenkombination, um die laufende Aufnahme zu pausieren/fortzusetzen. Leer = aus.</summary>
+    public string RecordPauseHotkey { get; set; } = "";
 
     // ---------- Discord ----------
     /// <summary>Upload-Limit von Discord in MB (ohne Nitro aktuell 10 MB).</summary>
@@ -147,6 +158,10 @@ public class UserProfile
     public string AvatarFile { get; set; } = "";
     /// <summary>Akzentfarbe als Hex, z.B. "#7C5CFF".</summary>
     public string AccentColor { get; set; } = "#7C5CFF";
+    /// <summary>Farbschema: Id aus ThemePalette.Presets oder "custom" für eine eigene Hintergrundfarbe.</summary>
+    public string Theme { get; set; } = ThemePalette.DefaultId;
+    /// <summary>Eigene Hintergrundfarbe als Hex, gilt nur beim Schema "custom".</summary>
+    public string CustomBackground { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     /// <summary>Eigener Name für die App (Fenstertitel, Tray, Popups). Leer = "ClipTool".</summary>

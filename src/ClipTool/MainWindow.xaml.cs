@@ -21,7 +21,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         WindowStyling.Apply(this);
         App.Ctl.PropertyChanged += (_, _) => Dispatcher.BeginInvoke(UpdateStatus);
-        App.Ctl.SettingsChanged += () => Dispatcher.BeginInvoke(UpdateProfile);
+        App.Ctl.SettingsChanged += () => Dispatcher.BeginInvoke(() => { UpdateProfile(); UpdateStatus(); });
         _recordTimer.Tick += (_, _) => UpdateRecordTime();
         VersionLabel.Text = "Version " + GitHubUpdater.CurrentVersion;
         UpdateStatus();
@@ -43,6 +43,7 @@ public partial class MainWindow : Window
             {
                 "recap" => new RecapView(),
                 "profile" => new ProfileView(),
+                "customize" => new CustomizeView(),
                 "settings" => new SettingsView(),
                 _ => new LibraryView(),
             };
@@ -153,9 +154,9 @@ public partial class MainWindow : Window
     private void UpdateStatus()
     {
         var c = App.Ctl;
-        ObsDot.Fill = (Brush)FindResource(c.ObsConnected ? "SuccessBrush" : "DangerBrush");
+        ObsDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, c.ObsConnected ? "SuccessBrush" : "DangerBrush");
         ObsText.Text = c.ObsStatus;
-        ReplayDot.Fill = (Brush)FindResource(c.ReplayActive ? "SuccessBrush" : "SubTextBrush");
+        ReplayDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, c.ReplayActive ? "SuccessBrush" : "SubTextBrush");
         ReplayText.Text = c.ReplayActive ? "Replay-Puffer läuft" : "Replay-Puffer aus";
         GameText.Text = c.CurrentGame != null ? "Erkannt: " + c.CurrentGame : "Kein Spiel erkannt";
         ReplayButton.Content = c.ReplayActive ? "Replay-Puffer stoppen" : "Replay-Puffer starten";
@@ -166,18 +167,29 @@ public partial class MainWindow : Window
         RecordButtonText.Text = c.RecordActive ? "Aufnahme stoppen" : "Aufnahme starten";
         RecordButtonIcon.Text = c.RecordActive ? "\uE71A" : "\uE7C8"; // Stopp-Quadrat / Aufnahme-Punkt
         RecordButton.IsEnabled = c.ObsConnected;
+        ScreenshotButton.IsEnabled = c.ObsConnected;
+        RecordPauseButton.Visibility = c.RecordActive ? Visibility.Visible : Visibility.Collapsed;
+        RecordPauseIcon.Text = c.RecordPaused ? "\uE768" : "\uE769"; // Weiter / Pause
+
+        var s = c.Settings;
+        SaveClipButton.ToolTip = WithHotkey(c.ReplayActive ? "Clip speichern" : "Clip speichern (dafür muss der Replay-Puffer laufen)", s.ClipHotkey);
+        ScreenshotButton.ToolTip = WithHotkey("Screenshot machen", s.ScreenshotHotkey);
+        ReplayButton.ToolTip = WithHotkey("Replay-Puffer starten oder stoppen", s.ReplayHotkey);
+        RecordButton.ToolTip = WithHotkey(c.RecordActive ? "Aufnahme stoppen" : "Aufnahme starten", s.RecordHotkey);
+        RecordPauseButton.ToolTip = WithHotkey(c.RecordPaused ? "Aufnahme fortsetzen" : "Aufnahme pausieren", s.RecordPauseHotkey);
         if (c.RecordActive && !_recordTimer.IsEnabled) _recordTimer.Start();
         else if (!c.RecordActive) _recordTimer.Stop();
         UpdateRecordTime();
     }
 
+    private static string WithHotkey(string text, string hotkey)
+        => string.IsNullOrWhiteSpace(hotkey) ? text : $"{text} · {hotkey}";
+
     /// <summary>"Aufnahme läuft · 12:34", jede Sekunde neu, solange aufgenommen wird.</summary>
     private void UpdateRecordTime()
     {
-        var started = App.Ctl.RecordStartedAt;
-        RecordText.Text = started is { } s
-            ? "Aufnahme läuft · " + AppController.FormatDuration(DateTime.Now - s)
-            : "Aufnahme läuft";
+        var text = App.Ctl.RecordPaused ? "Pausiert" : "Aufnahme läuft";
+        RecordText.Text = App.Ctl.RecordElapsed is { } t ? $"{text} · {AppController.FormatDuration(t)}" : text;
     }
 
     private void UpdateProfile()
@@ -224,6 +236,8 @@ public partial class MainWindow : Window
     }
 
     private async void SaveClip_Click(object sender, RoutedEventArgs e) => await App.Ctl.SaveClipAsync();
+    private async void Screenshot_Click(object sender, RoutedEventArgs e) => await App.Ctl.TakeScreenshotAsync();
+    private async void ToggleRecordPause_Click(object sender, RoutedEventArgs e) => await App.Ctl.ToggleRecordPauseAsync();
     private async void ToggleReplay_Click(object sender, RoutedEventArgs e) => await App.Ctl.ToggleReplayAsync();
     private async void ToggleRecord_Click(object sender, RoutedEventArgs e) => await App.Ctl.ToggleRecordAsync();
 
