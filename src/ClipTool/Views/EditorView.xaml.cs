@@ -110,7 +110,10 @@ public partial class EditorView : UserControl
 {
     private readonly ClipInfo _clip;
     public string ClipPath => _clip.Path;
-    public string ClipTitle => _clip.DisplayTitle;
+    /// <summary>Name für den Tab. Mit Uhrzeit, weil Clips ohne eigenen Titel alle gleich heissen (nach dem Spiel).</summary>
+    public string ClipTitle => _clip.Date.Date == DateTime.Today
+        ? $"{_clip.DisplayTitle} · {_clip.Date:HH:mm}"
+        : $"{_clip.DisplayTitle} · {_clip.Date:dd.MM.}";
     public bool IsExporting => _exporting;
     /// <summary>Der Editor möchte geschlossen werden (nach „Original ersetzen“).</summary>
     public event Action<EditorView>? CloseRequested;
