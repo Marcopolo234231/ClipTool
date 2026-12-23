@@ -1,0 +1,26 @@
+# Vorübergehend: startet die App auf Windows und macht Bildschirmfotos vom neuen Editor.
+name: UI-Check
+on:
+  push:
+    branches: [ claude/project-thread-0qgnbc ]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet build src/ClipTool/ClipTool.csproj -c Release -o out
+      - run: choco install ffmpeg -y --no-progress
+      - name: Bildschirmfotos
+        shell: powershell
+        run: ./.github/ui-check.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
