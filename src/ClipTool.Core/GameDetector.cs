@@ -8,7 +8,7 @@ public record DetectedGame(string Exe, string Name, string? ExePath);
 
 /// <summary>
 /// Schaut, welches Programm gerade im Vordergrund ist, und entscheidet, ob es ein Spiel ist.
-/// Regeln: "Nie"-Liste → kein Spiel; "Immer"-Liste → Spiel; bekannte Nicht-Spiele → kein Spiel;
+/// Regeln: "Nie"-Liste → kein Spiel; "Immer"-Liste → Spiel; bekannte Nicht-Spiele und Windows-Programme → kein Spiel;
 /// Vollbild oder Spiele-Ordner (Steam, Epic, Riot, Roblox, Xbox) → Spiel.
 /// Ein normal maximiertes Fenster (mit Titelleiste/Rahmen) zählt nicht als Vollbild.
 /// </summary>
@@ -42,14 +42,30 @@ public class GameDetector
         "WinStore.App.exe", "XboxPcApp.exe", "GamingServices.exe", "CalculatorApp.exe", "Notepad++.exe",
         "SpotifyWidgetProvider.exe", "Netflix.exe", "PrimeVideo.exe", "DisneyPlus.exe", "AppleMusic.exe",
         "obs-browser-page.exe", "Medal.exe", "NVIDIA Share.exe", "NVIDIA app.exe", "Overwolf.exe",
+        // Remotedesktop, Fernwartung und virtuelle Maschinen laufen oft randlos im Vollbild
+        // (Parsec und Moonlight fehlen absichtlich: darüber wird gespielt)
+        "mstsc.exe", "msrdc.exe", "msrdcw.exe", "Windows365.exe", "RDCMan.exe", "mRemoteNG.exe",
+        "wfica32.exe", "CDViewer.exe", "vmware-view.exe", "TeamViewer.exe", "AnyDesk.exe", "RustDesk.exe",
+        "vncviewer.exe", "tvnviewer.exe", "vmconnect.exe", "vmware.exe", "vmplayer.exe", "VirtualBoxVM.exe",
     };
 
     /// <summary>Steht das Programm auf der eingebauten Liste der Nicht-Spiele?</summary>
     public static bool IsKnownNonGame(string? exe) => !string.IsNullOrEmpty(exe) && NonGames.Contains(exe);
 
     /// <summary>Gilt das Programm als "kein Spiel" (eingebaute Liste oder "Zählt nie als Spiel")?</summary>
+    /// <remarks>Gleiche Reihenfolge wie beim Erkennen: "Nie" vor "Immer" vor der eingebauten Liste.</remarks>
     public static bool IsExcluded(string? exe, AppSettings s)
-        => IsKnownNonGame(exe) || (!string.IsNullOrEmpty(exe) && s.NeverGames.Contains(exe, StringComparer.OrdinalIgnoreCase));
+    {
+        if (string.IsNullOrEmpty(exe)) return false;
+        if (s.NeverGames.Contains(exe, StringComparer.OrdinalIgnoreCase)) return true;
+        if (s.AlwaysGames.Contains(exe, StringComparer.OrdinalIgnoreCase)) return false;
+        return IsKnownNonGame(exe);
+    }
+
+    /// <summary>Programme aus dem Windows-Ordner (z.B. Remotedesktop, Bildschirmschoner) sind nie Spiele.</summary>
+    public static bool IsInWindowsFolder(string? exePath, string windowsDir)
+        => !string.IsNullOrEmpty(exePath) && !string.IsNullOrEmpty(windowsDir) &&
+           exePath.StartsWith(windowsDir.TrimEnd('\\') + '\\', StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Nur über die Vollbild-Regel erkannte Programme zählen erst, wenn sie so lange am Stück im Vordergrund waren.
@@ -100,6 +116,7 @@ public class GameDetector
             if (s.NeverGames.Contains(exe, StringComparer.OrdinalIgnoreCase)) isGame = false;
             else if (s.AlwaysGames.Contains(exe, StringComparer.OrdinalIgnoreCase)) isGame = true;
             else if (NonGames.Contains(exe)) isGame = false;
+            else if (IsInWindowsFolder(exePath, Environment.GetFolderPath(Environment.SpecialFolder.Windows))) isGame = false;
             else if (exePath != null && GameFolderHints.Any(h => exePath.Contains(h, StringComparison.OrdinalIgnoreCase))) isGame = true;
             else isGame = byFullscreenOnly = IsFullscreen(hwnd);
 
