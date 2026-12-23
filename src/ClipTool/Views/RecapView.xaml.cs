@@ -96,9 +96,9 @@ public partial class RecapView : UserControl
         var settings = App.Ctl.Settings;
         var r = stats.GetRecap(from, to, exe => GameDetector.IsExcluded(exe, settings));
 
-        PeriodText.Text = from == to ? $"Heute, {to:dd.MM.yyyy}" : $"{from:dd.MM.yyyy} – {to:dd.MM.yyyy} · an {r.ActiveDays} Tagen benutzt";
-        AppTimeText.Text = StatsService.FormatDuration(r.AppSeconds);
-        BufferTimeText.Text = StatsService.FormatDuration(r.BufferSeconds);
+        PeriodText.Text = from == to ? $"Heute, {to:dd.MM.yyyy}" : $"{from:dd.MM.yyyy} – {to:dd.MM.yyyy} · an {r.PlayedDays} {(r.PlayedDays == 1 ? "Tag" : "Tagen")} gespielt";
+        PlayTimeText.Text = StatsService.FormatDuration(r.PlaySeconds);
+        ReadyTimeText.Text = StatsService.FormatDuration(r.ClipReadySeconds);
         ClipsText.Text = r.Clips.ToString();
 
         if (r.TopGame is { PlaySeconds: > 0 } top)

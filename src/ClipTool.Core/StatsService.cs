@@ -34,7 +34,14 @@ public class RecapResult
     public double AppSeconds { get; set; }
     public double BufferSeconds { get; set; }
     public int Clips { get; set; }
+    /// <summary>Tage, an denen ClipTool offen war.</summary>
     public int ActiveDays { get; set; }
+    /// <summary>Tage, an denen wirklich gespielt wurde.</summary>
+    public int PlayedDays { get; set; }
+    /// <summary>Gespielte Zeit über alle Spiele (nicht, wie lange ClipTool offen war).</summary>
+    public double PlaySeconds => Games.Sum(g => g.PlaySeconds);
+    /// <summary>Gespielte Zeit mit laufendem Replay-Puffer.</summary>
+    public double ClipReadySeconds => Games.Sum(g => g.ClipReadySeconds);
     public List<RecapGame> Games { get; set; } = new();
     public RecapGame? TopGame => Games.FirstOrDefault();
     public RecapGame? MostClipped => Games.Where(g => g.Clips > 0 && g.Name != StatsService.UnknownGame).OrderByDescending(g => g.Clips).FirstOrDefault();
@@ -124,15 +131,21 @@ public class StatsService
         {
             var result = new RecapResult();
             var games = new Dictionary<string, RecapGame>(StringComparer.OrdinalIgnoreCase);
+            // Tage, an denen nur geclippt wurde, haben kein Programm gespeichert → von den anderen Tagen nehmen
+            var exes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, g) in _days.Values.SelectMany(x => x.Games))
+                if (!string.IsNullOrEmpty(g.Exe)) exes[name] = g.Exe;
             for (var d = from.Date; d <= to.Date; d = d.AddDays(1))
             {
                 if (!_days.TryGetValue(Key(d), out var day)) continue;
                 if (day.AppSeconds > 0) result.ActiveDays++;
                 result.AppSeconds += day.AppSeconds;
                 result.BufferSeconds += day.BufferSeconds;
+                bool played = false;
                 foreach (var (name, g) in day.Games)
                 {
-                    if (hideExe != null && !string.IsNullOrEmpty(g.Exe) && hideExe(g.Exe))
+                    var exe = !string.IsNullOrEmpty(g.Exe) ? g.Exe : exes.GetValueOrDefault(name, "");
+                    if (hideExe != null && exe != "" && hideExe(exe))
                     {
                         result.Clips += g.Clips;
                         continue;
@@ -141,9 +154,11 @@ public class StatsService
                     rg.PlaySeconds += g.PlaySeconds;
                     rg.ClipReadySeconds += g.ClipReadySeconds;
                     rg.Clips += g.Clips;
-                    if (!string.IsNullOrEmpty(g.Exe)) rg.Exe = g.Exe;
+                    if (exe != "") rg.Exe = exe;
                     result.Clips += g.Clips;
+                    if (g.PlaySeconds > 0) played = true;
                 }
+                if (played) result.PlayedDays++;
             }
             result.Games = games.Values
                 .OrderByDescending(g => g.PlaySeconds)

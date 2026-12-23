@@ -42,7 +42,7 @@ Danach öffnet ClipTool OBS automatisch im Hintergrund und startet den Replay-Pu
 - **Editor:** Zuschneiden, Lautstärke pro Spur mit Regler (0–400 %) und %-Feld ohne Obergrenze, Stumm-Knopf. Dazu Effekte: Hochformat 9:16 für TikTok/Shorts, Text auf dem Video. Tempo für beliebig viele Teile (25 % bis 200 %, mit Ton) und Teile rausschneiden (in der Vorschau übersprungen). Eigenes Logo/Wasserzeichen in einer Ecke (standardmässig aus). Bild für Bild vor und zurück (Tasten , und . oder Strg+Pfeil). Export auch als GIF.
 - **Export:** MP4 mit gemischtem Ton (zum Teilen), „Speichern …“ (als Kopie oder übers Original, das alte Original kommt in den Papierkorb; Tonspuren getrennt lassen oder zu einer mischen), nur Ton als MP3, und „Für Discord“ (wird so klein gerechnet, dass es unters Upload-Limit passt, und landet direkt in der Zwischenablage → in Discord Strg+V).
 - **Screenshots:** Per Hotkey (Standard F9), OBS speichert ein Bild der aktuellen Szene.
-- **Recap:** Wie lange du welches Spiel gespielt hast und wie viele Clips du gemacht hast.
+- **Recap:** Wie lange du welches Spiel gespielt hast und wie viele Clips du gemacht hast. Gezählt wird nur die Zeit, in der ein Spiel im Vordergrund ist, nicht wie lange ClipTool offen war.
 - **Profil:** Name, Profilbild und Akzentfarbe, nur lokal.
 - **Discord-Status (Rich Presence):** In deinem Discord-Profil steht „Spielt ClipTool“ und darunter z.B. „Nimmt auf · Valorant“, „Schneidet Clips im Editor“ oder „Spielt Valorant · Replay-Puffer aktiv“. Läuft nur über die Discord-App auf deinem PC, ohne Server. Wenn kein Spiel offen ist, kann dort auch ein eigener Text stehen (z.B. „Chillt“). Alles unter Einstellungen → Screenshot und Discord.
 
