@@ -60,6 +60,9 @@ public partial class SettingsView : UserControl
         OpenEditorCheck.IsChecked = s.OpenEditorAfterClip;
         ScreenshotHotkeyBox.Text = s.ScreenshotHotkey;
         RecordHotkeyBox.Text = s.RecordHotkey;
+        RecordPauseHotkeyBox.Text = s.RecordPauseHotkey;
+        ClipHotkeyBox.Text = s.ClipHotkey;
+        ReplayHotkeyBox.Text = s.ReplayHotkey;
         DiscordMbBox.Text = s.DiscordLimitMB.ToString("0.#", CultureInfo.InvariantCulture);
         AutoDiscordCheck.IsChecked = s.AutoDiscordAfterClip;
         DiscordPresenceCheck.IsChecked = s.DiscordRichPresence;
@@ -116,6 +119,9 @@ public partial class SettingsView : UserControl
         s.OpenEditorAfterClip = OpenEditorCheck.IsChecked == true;
         s.ScreenshotHotkey = ScreenshotHotkeyBox.Text.Trim();
         s.RecordHotkey = RecordHotkeyBox.Text.Trim();
+        s.RecordPauseHotkey = RecordPauseHotkeyBox.Text.Trim();
+        s.ClipHotkey = ClipHotkeyBox.Text.Trim();
+        s.ReplayHotkey = ReplayHotkeyBox.Text.Trim();
         s.DiscordLimitMB = double.TryParse(DiscordMbBox.Text.Replace(',', '.'), NumberStyles.Float,
             CultureInfo.InvariantCulture, out var mb) && mb >= 1 ? mb : 10;
         s.AutoDiscordAfterClip = AutoDiscordCheck.IsChecked == true;
@@ -167,14 +173,11 @@ public partial class SettingsView : UserControl
 
         ClipFolderInfo.Text = "Aktuell verwendet: " + App.Ctl.ClipFolder;
 
-        HotkeyInfo.Text = App.Ctl.HotkeyStatus != "" ? "⚠ " + App.Ctl.HotkeyStatus
-            : string.IsNullOrWhiteSpace(App.Ctl.Settings.ScreenshotHotkey) ? "Screenshot-Hotkey ist aus."
-            : $"Aktiv: {App.Ctl.Settings.ScreenshotHotkey}";
-
-        RecordHotkeyInfo.Text = App.Ctl.RecordHotkeyStatus != "" ? "⚠ " + App.Ctl.RecordHotkeyStatus
-            : string.IsNullOrWhiteSpace(App.Ctl.Settings.RecordHotkey)
-                ? "Aufnahme-Hotkey ist aus. Starten geht dann über den Knopf links, das Tray-Menü oder OBS selbst."
-            : $"Aktiv: {App.Ctl.Settings.RecordHotkey}";
+        ScreenshotHotkeyInfo.Text = App.Ctl.Hotkeys.Describe(HotkeyAction.Screenshot);
+        RecordHotkeyInfo.Text = App.Ctl.Hotkeys.Describe(HotkeyAction.Record);
+        RecordPauseHotkeyInfo.Text = App.Ctl.Hotkeys.Describe(HotkeyAction.RecordPause);
+        ClipHotkeyInfo.Text = App.Ctl.Hotkeys.Describe(HotkeyAction.Clip);
+        ReplayHotkeyInfo.Text = App.Ctl.Hotkeys.Describe(HotkeyAction.Replay);
 
         CurrentGameText.Text = App.Ctl.CurrentGame != null
             ? $"Gerade erkannt: {App.Ctl.CurrentGame}"
@@ -252,8 +255,8 @@ public partial class SettingsView : UserControl
     }
 
     // Solange man im Feld ist, den alten Hotkey loslassen, sonst kommt die Taste gar nicht im Feld an
-    private void HotkeyBox_GotFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => App.Ctl.SuspendHotkeys();
-    private void HotkeyBox_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => App.Ctl.ApplyHotkeys();
+    private void HotkeyBox_GotFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => App.Ctl.Hotkeys.Suspend();
+    private void HotkeyBox_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => App.Ctl.Hotkeys.Apply();
 
     private async void TrackNamesFromObs_Click(object sender, RoutedEventArgs e)
     {
