@@ -248,7 +248,7 @@ public partial class LibraryView : UserControl
         if (_all.Count == 0)
         {
             EmptyTitle.Text = "Noch keine Clips";
-            EmptyText.Text = $"Drück im Spiel deinen OBS-Hotkey (z.B. F8), dann taucht der Clip hier auf.\nOrdner: {App.Ctl.ClipFolder}";
+            EmptyText.Text = $"Drück im Spiel {(string.IsNullOrWhiteSpace(App.Ctl.Settings.ClipHotkey) ? "deinen OBS-Hotkey (z.B. F8)" : App.Ctl.Settings.ClipHotkey)}, dann taucht der Clip hier auf.\nOrdner: {App.Ctl.ClipFolder}";
         }
         else if (_collectionFilter == FavoritesKey)
         {

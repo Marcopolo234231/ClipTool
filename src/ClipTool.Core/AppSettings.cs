@@ -44,9 +44,20 @@ public class AppSettings
     /// <summary>Tastenkombination für Screenshots, z.B. "F9" oder "Ctrl+Shift+S". Leer = aus.</summary>
     public string ScreenshotHotkey { get; set; } = "F9";
 
+    // ---------- Clip ----------
+    /// <summary>
+    /// Tastenkombination, um einen Clip zu speichern, z.B. "F8". Leer = aus.
+    /// Liegt dieselbe Taste schon in OBS auf „Wiederholung speichern“, macht es nur OBS.
+    /// </summary>
+    public string ClipHotkey { get; set; } = "";
+    /// <summary>Tastenkombination, um den Replay-Puffer zu starten/stoppen. Leer = aus.</summary>
+    public string ReplayHotkey { get; set; } = "";
+
     // ---------- Aufnahme ----------
     /// <summary>Tastenkombination, um eine normale Aufnahme zu starten/stoppen, z.B. "F10". Leer = aus.</summary>
     public string RecordHotkey { get; set; } = "";
+    /// <summary>Tastenkombination, um die laufende Aufnahme zu pausieren/fortzusetzen. Leer = aus.</summary>
+    public string RecordPauseHotkey { get; set; } = "";
 
     // ---------- Discord ----------
     /// <summary>Upload-Limit von Discord in MB (ohne Nitro aktuell 10 MB).</summary>

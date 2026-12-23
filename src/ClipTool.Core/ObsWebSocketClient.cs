@@ -27,6 +27,10 @@ public sealed class ObsWebSocketClient : IDisposable
     /// Beim Stoppen ist der zweite Parameter der Pfad der fertigen Datei (falls OBS ihn mitschickt).
     /// </summary>
     public event Action<bool, string?>? RecordStateChanged;
+    /// <summary>Laufende Aufnahme wurde pausiert (true) oder fortgesetzt (false).</summary>
+    public event Action<bool>? RecordPauseChanged;
+    /// <summary>In OBS wurde ein anderes Profil gewählt. Parameter = Name des Profils.</summary>
+    public event Action<string>? ProfileChanged;
     /// <summary>Verbindung zu OBS ist weg (z.B. OBS geschlossen).</summary>
     public event Action? Disconnected;
 
@@ -34,6 +38,8 @@ public sealed class ObsWebSocketClient : IDisposable
 
     // Event-Gruppe "Outputs" (1 << 6) enthält ReplayBufferSaved, ReplayBufferStateChanged und RecordStateChanged
     private const int EventSubscriptionOutputs = 1 << 6;
+    // Event-Gruppe "Config" enthält CurrentProfileChanged
+    private const int EventSubscriptionConfig = 1 << 1;
 
     public async Task ConnectAsync(int port, string password, CancellationToken ct = default)
     {
@@ -54,7 +60,7 @@ public sealed class ObsWebSocketClient : IDisposable
         var identify = new JsonObject
         {
             ["rpcVersion"] = 1,
-            ["eventSubscriptions"] = EventSubscriptionOutputs,
+            ["eventSubscriptions"] = EventSubscriptionOutputs | EventSubscriptionConfig,
         };
 
         if (helloD.TryGetProperty("authentication", out var auth))
@@ -129,16 +135,25 @@ public sealed class ObsWebSocketClient : IDisposable
     public Task SaveReplayBufferAsync() => RequestAsync("SaveReplayBuffer");
 
     /// <summary>Läuft gerade eine normale Aufnahme, und wie lange schon?</summary>
-    public async Task<(bool Active, TimeSpan Duration)> GetRecordStatusAsync()
+    public async Task<(bool Active, bool Paused, TimeSpan Duration)> GetRecordStatusAsync()
     {
         var r = await RequestAsync("GetRecordStatus");
         bool active = r.TryGetProperty("outputActive", out var a) && a.GetBoolean();
         double ms = r.TryGetProperty("outputDuration", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetDouble() : 0;
-        return (active, TimeSpan.FromMilliseconds(ms));
+        bool paused = r.TryGetProperty("outputPaused", out var p) && p.GetBoolean();
+        return (active, paused, TimeSpan.FromMilliseconds(ms));
     }
 
     public Task StartRecordAsync() => RequestAsync("StartRecord");
     public Task StopRecordAsync() => RequestAsync("StopRecord");
+    public Task ToggleRecordPauseAsync() => RequestAsync("ToggleRecordPause");
+
+    /// <summary>Name des Profils, das in OBS gerade aktiv ist.</summary>
+    public async Task<string?> GetCurrentProfileAsync()
+    {
+        var r = await RequestAsync("GetProfileList");
+        return r.TryGetProperty("currentProfileName", out var n) ? n.GetString() : null;
+    }
 
     public async Task<string?> GetRecordDirectoryAsync()
     {
@@ -303,6 +318,13 @@ public sealed class ObsWebSocketClient : IDisposable
                     Log.Write("Aufnahme gestoppt: " + (path ?? "?"));
                     RecordStateChanged?.Invoke(false, string.IsNullOrEmpty(path) ? null : path);
                 }
+                else if (state == "OBS_WEBSOCKET_OUTPUT_PAUSED") RecordPauseChanged?.Invoke(true);
+                else if (state == "OBS_WEBSOCKET_OUTPUT_RESUMED") RecordPauseChanged?.Invoke(false);
+            }
+            else if (type == "CurrentProfileChanged" && data.ValueKind == JsonValueKind.Object)
+            {
+                if (data.TryGetProperty("profileName", out var n) && n.GetString() is { Length: > 0 } name)
+                    ProfileChanged?.Invoke(name);
             }
         }
     }

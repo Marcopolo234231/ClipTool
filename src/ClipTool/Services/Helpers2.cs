@@ -95,6 +95,8 @@ public sealed class HotkeyManager : IDisposable
         return _registered;
     }
 
+    public bool IsRegistered => _registered;
+
     public void Unregister()
     {
         if (_registered) UnregisterHotKey(_source.Handle, HotkeyId);
