@@ -146,6 +146,10 @@ public class UserProfile
     public string AvatarFile { get; set; } = "";
     /// <summary>Akzentfarbe als Hex, z.B. "#7C5CFF".</summary>
     public string AccentColor { get; set; } = "#7C5CFF";
+    /// <summary>Farbschema: Id aus ThemePalette.Presets oder "custom" für eine eigene Hintergrundfarbe.</summary>
+    public string Theme { get; set; } = ThemePalette.DefaultId;
+    /// <summary>Eigene Hintergrundfarbe als Hex, gilt nur beim Schema "custom".</summary>
+    public string CustomBackground { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     /// <summary>Eigener Name für die App (Fenstertitel, Tray, Popups). Leer = "ClipTool".</summary>

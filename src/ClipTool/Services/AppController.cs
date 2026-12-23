@@ -629,7 +629,7 @@ public sealed class AppController : ObservableObject
         Settings = s;
         Settings.Save();
         Autostart.Apply(Settings.StartWithWindows);
-        App.ApplyAccent(Settings.Profile.AccentColor);
+        App.ApplyTheme(Settings.Profile);
         AppBranding.Apply(Settings.Profile);
         ApplyHotkeys();
         UpdateDiscord();
@@ -641,7 +641,7 @@ public sealed class AppController : ObservableObject
     {
         var shortcutProblem = AppShortcuts.Sync(Settings.Profile);
         Settings.Save();
-        App.ApplyAccent(Settings.Profile.AccentColor);
+        App.ApplyTheme(Settings.Profile);
         AppBranding.Apply(Settings.Profile);
         SettingsChanged?.Invoke();
         return shortcutProblem;

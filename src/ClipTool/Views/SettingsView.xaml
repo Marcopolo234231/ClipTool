@@ -186,7 +186,7 @@
                                      ToolTip="Application ID deiner eigenen Discord-App. Leer = normale ClipTool-Anzeige"/>
                             <Button Content="Discord-Entwicklerseite öffnen" Margin="10,0,0,0" Click="OpenDiscordDevPortal_Click"/>
                         </StackPanel>
-                        <TextBlock x:Name="DiscordAppIdInfo" Style="{StaticResource SubText}" Foreground="#FF6B6B" Margin="24,4,0,0" TextWrapping="Wrap" Visibility="Collapsed"
+                        <TextBlock x:Name="DiscordAppIdInfo" Style="{StaticResource SubText}" Foreground="{DynamicResource DangerBrush}" Margin="24,4,0,0" TextWrapping="Wrap" Visibility="Collapsed"
                                    Text="Das sieht nicht wie eine Application ID aus (eine lange Zahl). Es wird die normale ClipTool-Anzeige benutzt."/>
                         <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="24,2,0,0"
                                    Text="Leer lassen = in Discord steht „Spielt ClipTool“. Für einen eigenen Namen und ein eigenes Bild: 1. Entwicklerseite öffnen und mit Discord anmelden, 2. „New Application“ und als Namen deinen App-Namen eingeben, 3. unter „Rich Presence“ → „Art Assets“ dein Bild hochladen und es „logo“ nennen, 4. die „Application ID“ kopieren und hier einfügen, 5. Speichern."/>
@@ -227,7 +227,7 @@
         </ScrollViewer>
 
         <!-- Speichern -->
-        <Border Grid.Row="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+        <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
             <StackPanel Orientation="Horizontal">
                 <Button Content="Speichern" Style="{StaticResource AccentButton}" Click="Save_Click" Padding="22,8"/>
                 <Button Content="Zurücksetzen" Margin="8,0,0,0" Click="Revert_Click" ToolTip="Ungespeicherte Änderungen verwerfen"/>

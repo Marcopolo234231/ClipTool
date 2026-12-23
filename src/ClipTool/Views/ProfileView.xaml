@@ -16,7 +16,7 @@
                         <Grid Width="110" Height="110" AllowDrop="True" DragOver="Avatar_DragOver" Drop="Avatar_Drop"
                               Background="Transparent" ToolTip="Bild hierher ziehen oder „Bild wählen“">
                             <Ellipse x:Name="AvatarCircle" Fill="{DynamicResource AccentBrush}"/>
-                            <TextBlock x:Name="AvatarInitial" Text="M" FontSize="44" FontWeight="Bold" Foreground="White"
+                            <TextBlock x:Name="AvatarInitial" Text="M" FontSize="44" FontWeight="Bold" Foreground="{DynamicResource OnAccentBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Grid>
                         <Button Content="Bild wählen …" Margin="0,12,0,0" Click="ChooseAvatar_Click"/>
@@ -27,46 +27,9 @@
                         <TextBlock Text="Name" Style="{StaticResource SubText}"/>
                         <TextBox x:Name="NameBox" Margin="0,6,0,0" MaxLength="40"/>
 
-                        <TextBlock Text="Akzentfarbe" Style="{StaticResource SubText}" Margin="0,18,0,0"/>
-                        <WrapPanel x:Name="ColorPanel" Margin="0,8,0,0"/>
-
                         <Button Content="Speichern" Style="{StaticResource AccentButton}" HorizontalAlignment="Left" Margin="0,20,0,0" Click="Save_Click"/>
                         <TextBlock x:Name="SavedText" Text="" Style="{StaticResource SubText}" Margin="0,8,0,0"/>
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <TextBlock Text="App-Name und Bild" Style="{StaticResource H2}"/>
-            <Border Style="{StaticResource Card}" Padding="20">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Width="110">
-                        <Border x:Name="AppIconBox" Width="80" Height="80" CornerRadius="18" Background="{DynamicResource AccentGradient}"
-                                AllowDrop="True" DragOver="Avatar_DragOver" Drop="AppIcon_Drop" ToolTip="Bild hierher ziehen oder „Bild wählen“">
-                            <TextBlock x:Name="AppIconGlyph" Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="32" Foreground="White"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="4,0,0,0"/>
-                        </Border>
-                        <Button Content="Bild wählen …" Margin="0,12,0,0" Click="ChooseAppIcon_Click"/>
-                        <Button x:Name="RemoveAppIconButton" Content="Normales Symbol" Margin="0,6,0,0" Click="RemoveAppIcon_Click"/>
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="1" Margin="24,0,0,0">
-                        <TextBlock Text="Name der App" Style="{StaticResource SubText}"/>
-                        <TextBox x:Name="AppNameBox" Margin="0,6,0,0"/>
-                        <TextBlock Style="{StaticResource SubText}" Margin="0,8,0,0" TextWrapping="Wrap"
-                                   Text="Erscheint im Fenstertitel, oben links, im Symbol unten rechts (Tray) und in den Meldungen. Das Bild ersetzt das ClipTool-Symbol in Fenstern, Taskleiste, Tray und im „Clip gespeichert“-Popup. Leer lassen = ClipTool."/>
-                        <Button Content="Speichern" Style="{StaticResource AccentButton}" HorizontalAlignment="Left" Margin="0,16,0,0" Click="SaveAppName_Click"/>
-                        <TextBlock x:Name="AppSavedText" Text="" Style="{StaticResource SubText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
-
-                        <TextBlock Text="Mit diesem Namen öffnen" Style="{StaticResource SubText}" FontWeight="SemiBold" Margin="0,18,0,0"/>
-                        <CheckBox x:Name="StartMenuShortcutCheck" Content="Im Startmenü (Windows-Taste drücken und den Namen tippen)" Margin="0,8,0,0"
-                                  Click="ShortcutCheck_Click"/>
-                        <CheckBox x:Name="DesktopShortcutCheck" Content="Auf dem Desktop" Margin="0,4,0,0" Click="ShortcutCheck_Click"/>
-                        <TextBlock Style="{StaticResource SubText}" Margin="0,6,0,0" TextWrapping="Wrap"
-                                   Text="Legt eine Verknüpfung mit deinem App-Namen und Bild an. Änderst du den Namen, wird sie automatisch umbenannt."/>
+                        <TextBlock Text="Farben, App-Name und App-Bild sind jetzt unter „Anpassen“." Style="{StaticResource SubText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Grid>
             </Border>

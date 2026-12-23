@@ -1,0 +1,74 @@
+<UserControl x:Class="ClipTool.Views.CustomizeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+            <TextBlock Text="Anpassen" Style="{StaticResource H1}"/>
+            <TextBlock Text="So sieht die App bei dir aus. Farben ändern sich sofort und werden gleich gespeichert." Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+
+            <TextBlock Text="Design" Style="{StaticResource H2}"/>
+            <Border Style="{StaticResource Card}" Padding="20">
+                <StackPanel>
+                    <TextBlock Text="Farbschema" Style="{StaticResource SubText}"/>
+                    <WrapPanel x:Name="ThemePanel" Margin="0,8,0,0"/>
+                    <StackPanel x:Name="CustomBackgroundRow" Margin="0,8,0,0">
+                        <TextBlock Text="Eigene Hintergrundfarbe" Style="{StaticResource SubText}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <TextBox x:Name="BackgroundBox" Width="110" MaxLength="7" ToolTip="Farbcode, z.B. #1B1030"
+                                     KeyDown="BackgroundBox_KeyDown" LostKeyboardFocus="BackgroundBox_LostFocus"/>
+                            <Button Content="Farbe wählen …" Margin="8,0,0,0" Click="PickBackground_Click"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="Die Schriftfarbe passt sich an. Mittlere Farbtöne werden etwas dunkler oder heller gemacht, damit alles lesbar bleibt."/>
+                    </StackPanel>
+
+                    <TextBlock Text="Akzentfarbe (Knöpfe, Regler, Auswahl)" Style="{StaticResource SubText}" Margin="0,18,0,0"/>
+                    <WrapPanel x:Name="ColorPanel" Margin="0,8,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBox x:Name="AccentBox" Width="110" MaxLength="7" ToolTip="Farbcode, z.B. #7C5CFF"
+                                 KeyDown="AccentBox_KeyDown" LostKeyboardFocus="AccentBox_LostFocus"/>
+                        <Button Content="Farbe wählen …" Margin="8,0,0,0" Click="PickAccent_Click"/>
+                    </StackPanel>
+
+                    <Button Content="Standard-Design wiederherstellen" HorizontalAlignment="Left" Margin="0,20,0,0" Click="ResetDesign_Click"/>
+                    <TextBlock x:Name="DesignInfo" Text="" Style="{StaticResource SubText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="App-Name und Bild" Style="{StaticResource H2}"/>
+            <Border Style="{StaticResource Card}" Padding="20">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Width="110">
+                        <Border x:Name="AppIconBox" Width="80" Height="80" CornerRadius="18" Background="{DynamicResource AccentGradient}"
+                                AllowDrop="True" DragOver="AppIcon_DragOver" Drop="AppIcon_Drop" ToolTip="Bild hierher ziehen oder „Bild wählen“">
+                            <TextBlock x:Name="AppIconGlyph" Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="32" Foreground="{DynamicResource OnAccentBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                        </Border>
+                        <Button Content="Bild wählen …" Margin="0,12,0,0" Click="ChooseAppIcon_Click"/>
+                        <Button x:Name="RemoveAppIconButton" Content="Normales Symbol" Margin="0,6,0,0" Click="RemoveAppIcon_Click"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Margin="24,0,0,0">
+                        <TextBlock Text="Name der App" Style="{StaticResource SubText}"/>
+                        <TextBox x:Name="AppNameBox" Margin="0,6,0,0"/>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Text="Erscheint im Fenstertitel, oben links, im Symbol unten rechts (Tray) und in den Meldungen. Das Bild ersetzt das ClipTool-Symbol in Fenstern, Taskleiste, Tray und im „Clip gespeichert“-Popup. Leer lassen = ClipTool."/>
+                        <Button Content="Speichern" Style="{StaticResource AccentButton}" HorizontalAlignment="Left" Margin="0,16,0,0" Click="SaveAppName_Click"/>
+                        <TextBlock x:Name="AppSavedText" Text="" Style="{StaticResource SubText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+
+                        <TextBlock Text="Mit diesem Namen öffnen" Style="{StaticResource SubText}" FontWeight="SemiBold" Margin="0,18,0,0"/>
+                        <CheckBox x:Name="StartMenuShortcutCheck" Content="Im Startmenü (Windows-Taste drücken und den Namen tippen)" Margin="0,8,0,0"
+                                  Click="ShortcutCheck_Click"/>
+                        <CheckBox x:Name="DesktopShortcutCheck" Content="Auf dem Desktop" Margin="0,4,0,0" Click="ShortcutCheck_Click"/>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="Legt eine Verknüpfung mit deinem App-Namen und Bild an. Änderst du den Namen, wird sie automatisch umbenannt."/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

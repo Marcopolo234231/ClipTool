@@ -5,7 +5,7 @@ using ClipTool.Core;
 namespace ClipTool.Services;
 
 /// <summary>
-/// Eigener App-Name und eigenes App-Bild (Profil → "App-Name und Bild").
+/// Eigener App-Name und eigenes App-Bild (Anpassen → "App-Name und Bild").
 /// Fenster holen sich beides über die Ressourcen "AppName" und "AppIcon" (DynamicResource),
 /// darum ändert sich alles sofort, ohne Neustart.
 /// </summary>
