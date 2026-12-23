@@ -50,7 +50,7 @@ public class WaveformView : FrameworkElement
     {
         var w = ActualWidth;
         var h = ActualHeight;
-        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(0x17, 0x1A, 0x21)), null, new Rect(0, 0, w, h), 5, 5);
+        dc.DrawRoundedRectangle(Application.Current.TryFindResource("CardBrush") as Brush ?? Brushes.Black, null, new Rect(0, 0, w, h), 5, 5);
         if (_peaks.Length == 0) return;
 
         // Lautstärke in dB dazu, Anzeige von -60 dB (leer) bis 0 dB (voll)
@@ -79,7 +79,8 @@ public class WaveformView : FrameworkElement
         }
 
         // Teile ausserhalb vom Ausschnitt abdunkeln
-        var dim = new SolidColorBrush(Color.FromArgb(150, 15, 17, 21));
+        var back = (Application.Current.TryFindResource("BgBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(15, 17, 21);
+        var dim = new SolidColorBrush(Color.FromArgb(170, back.R, back.G, back.B));
         dim.Freeze();
         var sx = ToX(_start);
         var ex = ToX(_end);

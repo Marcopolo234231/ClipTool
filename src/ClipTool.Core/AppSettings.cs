@@ -31,6 +31,8 @@ public class AppSettings
     public bool AutoTrackNamesFromObs { get; set; } = true;
     /// <summary>Spur 1 ist der Gesamtmix → im Editor standardmässig stumm, sonst wäre alles doppelt.</summary>
     public bool FirstTrackIsMix { get; set; } = true;
+    /// <summary>Namen der Spuren, die im Editor beim Öffnen immer stumm sind (z.B. "Spotify").</summary>
+    public List<string> MutedTracks { get; set; } = new();
 
     // ---------- Popup / nach dem Clippen ----------
     public bool ShowOverlay { get; set; } = true;
@@ -79,8 +81,6 @@ public class AppSettings
     public string? WatermarkPath => string.IsNullOrEmpty(WatermarkFile) ? null : Path.Combine(AppPaths.DataDir, WatermarkFile);
 
     // ---------- Editor: Format ----------
-    /// <summary>Zuletzt gewähltes Bildformat im Editor (z.B. 9:16 für TikTok), damit man es nicht jedes Mal neu wählt.</summary>
-    public FrameFormat EditorFormat { get; set; } = FrameFormat.Original;
     /// <summary>Zuschneiden oder ganzes Bild mit unscharfem Rand.</summary>
     public FillMode EditorFill { get; set; } = FillMode.Crop;
 
@@ -129,6 +129,7 @@ public class AppSettings
         s.GameNames = new Dictionary<string, string>(s.GameNames ?? new(), StringComparer.OrdinalIgnoreCase);
         s.TrackNames ??= new();
         while (s.TrackNames.Count < 6) s.TrackNames.Add($"Spur {s.TrackNames.Count + 1}");
+        s.MutedTracks ??= new();
         s.AlwaysGames ??= new();
         s.NeverGames ??= new();
         s.Profile ??= new();

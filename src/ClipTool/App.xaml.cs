@@ -233,27 +233,30 @@ public partial class App : Application
         finally { _checkingUpdate = false; }
     }
 
-    /// <summary>Öffnet den Editor für eine Datei. activate=false: im Hintergrund, ohne dem Spiel den Fokus zu klauen.</summary>
+    /// <summary>
+    /// Öffnet den Clip als Tab im Hauptfenster (oder zeigt den Tab, wenn er schon offen ist).
+    /// activate=false: im Hintergrund, ohne dem Spiel den Fokus zu klauen.
+    /// </summary>
     public void OpenEditor(string path, bool activate = true)
     {
         if (!File.Exists(path)) return;
-        // Ist der Clip schon offen, dieses Fenster nehmen statt ein zweites zu öffnen
-        // (zwei Editoren für denselben Clip schreiben sonst gleichzeitig in dieselben Ton-Zwischendateien)
-        var open = Windows.OfType<EditorWindow>().FirstOrDefault(w => string.Equals(w.ClipPath, path, StringComparison.OrdinalIgnoreCase));
-        if (open != null)
+        _main ??= new MainWindow();
+        // Nicht dazwischenfunken, wenn man gerade selbst im Hauptfenster arbeitet
+        _main.OpenClip(Ctl.Library.CreateInfo(path), select: activate || !_main.IsActive);
+        if (activate) ShowMainWindow();
+        else if (!_main.IsVisible)
         {
-            if (activate)
-            {
-                if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
-                open.Activate();
-            }
-            return;
+            _main.ShowActivated = false;
+            _main.Show();
+            _main.ShowActivated = true;
         }
-        var info = Ctl.Library.CreateInfo(path);
-        var editor = new EditorWindow(info) { ShowActivated = activate };
-        if (activate && _main is { IsVisible: true }) editor.Owner = _main;
-        editor.Show();
     }
+
+    /// <summary>Schliesst den Tab von diesem Clip, damit die Datei frei ist. false = war nicht offen oder exportiert gerade.</summary>
+    public bool CloseEditor(string path) => _main?.CloseClip(path) == true;
+
+    /// <summary>Wird gerade ein Clip im Editor gezeigt?</summary>
+    public bool IsEditorVisible => _main is { IsVisible: true, ActiveEditor: not null };
 
     public void ExitApp()
     {
