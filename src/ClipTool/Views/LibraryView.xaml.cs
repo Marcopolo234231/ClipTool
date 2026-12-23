@@ -277,6 +277,8 @@ public partial class LibraryView : UserControl
         UiHelpers.ShowInExplorer(App.Ctl.ScreenshotFolder);
     }
 
+    private void OpenExports_Click(object sender, RoutedEventArgs e) => App.Ctl.OpenExportFolder();
+
     // ================= Karten =================
 
     private static ClipItem? ItemFrom(object sender) => sender is FrameworkElement { DataContext: ClipItem ci } ? ci : null;

@@ -1615,5 +1615,7 @@ public partial class EditorView : UserControl
         if (_lastExport != null) UiHelpers.ShowInExplorer(_lastExport);
     }
 
+    private void OpenExportFolder_Click(object sender, RoutedEventArgs e) => App.Ctl.OpenExportFolder();
+
     private void ShowInFolder_Click(object sender, RoutedEventArgs e) => UiHelpers.ShowInExplorer(_clip.Path);
 }

@@ -108,6 +108,14 @@ public sealed class AppController : ObservableObject
         ? Settings.ExportFolder
         : Path.Combine(ClipFolder, "Exportiert");
 
+    /// <summary>Zeigt den Export-Ordner im Explorer. Vor dem ersten Export gibt es ihn noch nicht, dann wird er angelegt.</summary>
+    public void OpenExportFolder()
+    {
+        try { Directory.CreateDirectory(ExportFolder); }
+        catch (Exception ex) { Log.Write("Export-Ordner: " + ex.Message); }
+        UiHelpers.ShowInExplorer(ExportFolder);
+    }
+
     // ================= Start / Verbindung =================
 
     public async Task StartAsync()

@@ -69,6 +69,8 @@
                             <MenuItem Header="Für Discord (klein, gleich kopiert)" Click="ExportDiscord_Click" ToolTip="So klein, dass es unters Discord-Limit passt, und in der Zwischenablage"/>
                             <MenuItem Header="Als GIF" Click="ExportGif_Click" ToolTip="Ohne Ton, läuft endlos"/>
                             <MenuItem Header="Nur Ton (MP3)" Click="ExportAudio_Click" ToolTip="Mit deinen Lautstärken, ohne Video"/>
+                            <Separator/>
+                            <MenuItem Header="Export-Ordner öffnen" Click="OpenExportFolder_Click"/>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
