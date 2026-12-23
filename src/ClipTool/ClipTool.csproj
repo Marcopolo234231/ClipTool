@@ -11,7 +11,7 @@
     <AssemblyName>ClipTool</AssemblyName>
     <RootNamespace>ClipTool</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>0.6.0</Version>
+    <Version>0.7.0</Version>
   </PropertyGroup>
 
   <!-- WPF und WinForms haben gleichnamige Klassen (Button, Application, ...). Darum diese globalen usings weg. -->
