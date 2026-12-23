@@ -1,28 +1,36 @@
-**Neu: Format und Bild**
-- Im Editor gibt es statt „Hochformat 9:16“ den Bereich „Format und Bild“: 9:16, 1:1, 4:5, 16:9 oder Frei
-- Rahmen frei verschieben, an den Ecken grösser oder kleiner ziehen, mit dem Mausrad zoomen
-- „Ganzes Bild + unscharfer Rand“ für TikTok und Co.
-- 90° nach links oder rechts drehen, spiegeln (links/rechts und oben/unten)
-- Das zuletzt gewählte Format wird gemerkt
+**Neu: Editor mit Tabs**
+- Offene Clips sind jetzt Tabs im Hauptfenster, links daneben kommt man zurück zur „Übersicht“
+- Neuer, einfacherer Aufbau wie bei einer Schnitt-App am Handy: Vorschau, Zeitleiste mit Bildern, Werkzeuge unten
+- „Teilen“ (Taste S): Clip zerschneiden, ein Stück anklicken und löschen (Entf) oder das Tempo ändern. Das ersetzt „Von hier“ und „Bis hier“
+- Rückgängig und Wiederholen, gelöschte Stücke lassen sich zurückholen
+- Jede Tonspur kann einzeln stummgeschaltet werden, auf Wunsch bei jedem Clip schon beim Öffnen
+- Kürzen und Zuschneiden sind erst aktiv, wenn man das Werkzeug anklickt. Das Format beginnt bei jedem Clip bei „Original“
 
-**Neu: Speichern …**
-- Neuer Knopf im Editor: als Kopie in den Export-Ordner speichern oder das Original ersetzen
-- Tonspuren getrennt lassen oder zu einer mischen
-- Beim Ersetzen wird zuerst nachgefragt und das neue Video geprüft. Erst dann kommt das Original in den Papierkorb. Spiel, Titel und Favorit bleiben erhalten
+**Neu: Anpassen**
+- Eigener Menüpunkt fürs Aussehen: Dunkel, Schwarz, Mitternacht, Wald, Weinrot, Hell oder eine eigene Hintergrundfarbe
+- Akzentfarbe frei wählbar
+- App-Name, App-Bild und Verknüpfungen sind vom Profil hierher umgezogen
 
-**Neu: GIF-Export**
-- Knopf „Als GIF“ im Editor: ohne Ton, läuft endlos. Tempo, Rausschneiden, Format, Text und Logo gelten auch fürs GIF
+**Neu: Discord-Status**
+- Discord zeigt an, was man gerade macht, zum Beispiel welches Spiel läuft oder dass man einen Clip schneidet
+- Standardmässig an. In den Einstellungen unter „Screenshot und Discord“ lässt sich der Status oder nur der Name des Spiels ausschalten
+- Eigener Text, wenn kein Spiel läuft
+- Wer in Discord einen eigenen Namen und ein eigenes Bild will, trägt dort eine eigene Application ID ein. Die Anleitung steht in den Einstellungen und im README
 
-**Neu: Eigenes Logo / Wasserzeichen**
-- Eigenes Bild wählen, Ecke und Grösse einstellen, mit Vorschau im Editor
-- Standardmässig aus. Gilt für MP4, GIF und „Für Discord“
+**Neu: Mehr Tasten und Knöpfe für OBS**
+- Eigener Clip-Hotkey in ClipTool (standardmässig aus). Liegt dieselbe Taste in OBS schon auf „Wiederholung speichern“, überlässt ClipTool sie OBS, damit kein doppelter Clip entsteht
+- Aufnahme pausieren und fortsetzen, per Knopf, Tray-Menü oder Hotkey
+- Hotkey, um den Replay-Puffer ein- und auszuschalten
+- Screenshot-Knopf in der Seitenleiste
 
-**Neu: Bild für Bild**
-- Mit den Tasten , und . (oder Strg+Pfeil) ein Bild vor oder zurück, die Bildnummer wird angezeigt
-
-**Neu: Verknüpfung mit eigenem App-Namen**
-- Unter Profil kann die App mit dem eigenen Namen und Bild im Startmenü und auf dem Desktop erscheinen. So findet sie auch die Windows-Suche
+**Neu: Export-Ordner schneller finden**
+- Knopf „Exporte“ in der Bibliothek und „Export-Ordner öffnen“ im Editor unter „Exportieren“
 
 **Verbessert**
-- Clips mit wechselnder Bildrate (z. B. von der Xbox Game Bar) laufen im Editor wieder flüssig (schon in 0.5.1)
-- Bei automatisch ausgeblendeter Taskleiste kommt die Taskleiste auch bei maximiertem Fenster wieder hervor
+- Der Recap zeigt die gespielte Zeit statt der Zeit, in der ClipTool offen war
+- WhatsApp, Browser, Remotedesktop, virtuelle Maschinen und Windows-Programme zählen nicht mehr als Spiel
+- Clips ohne Spiel heissen jetzt „Ohne Spiel“ statt „Unbekannt“
+
+**Behoben**
+- Das Bild bleibt im Editor beim Abspielen nicht mehr stehen
+- Oben rechts erscheinen keine alten grauen Windows-Knöpfe mehr, und die weisse Linie in der Titelleiste ist weg
