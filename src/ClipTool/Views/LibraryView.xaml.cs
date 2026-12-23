@@ -616,6 +616,9 @@ public partial class LibraryView : UserControl
             MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (r != MessageBoxResult.Yes) return;
 
+        // Ist der Clip noch als Tab offen, zuerst schliessen. Der Player gibt die Datei erst kurz danach frei.
+        if (((App)Application.Current).CloseEditor(item.Clip.Path)) await Task.Delay(400);
+
         if (Native.MoveToRecycleBin(item.Clip.Path))
         {
             Lib.RemoveMeta(item.Clip.Path);

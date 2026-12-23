@@ -171,6 +171,35 @@ public partial class FFmpegService
     }
 
     /// <summary>
+    /// Kleine Bilder für die Zeitleiste im Editor (bild1.jpg …), gleichmässig über den Clip verteilt.
+    /// Springt für jedes Bild direkt an die Stelle, das geht auch bei langen Clips schnell.
+    /// </summary>
+    public async Task<List<string>> CreateFilmstripAsync(string videoPath, double duration, int count, string outDir, CancellationToken ct = default)
+    {
+        Directory.CreateDirectory(outDir);
+        var result = new List<string>();
+        for (int i = 0; i < count; i++)
+        {
+            var jpg = Path.Combine(outDir, $"bild{i + 1}.jpg");
+            if (!File.Exists(jpg))
+            {
+                // Erst in eine Zwischendatei, damit nach einem Abbruch kein halbes Bild im Zwischenspeicher liegt
+                var tmp = Path.Combine(outDir, $"bild{i + 1}.tmp.jpg");
+                var (code, _, stderr) = await RunAsync(FFmpeg, new[]
+                {
+                    "-hide_banner", "-loglevel", "error", "-y",
+                    "-ss", Sec(duration * (i + 0.5) / count), "-i", videoPath,
+                    "-frames:v", "1", "-an", "-vf", "scale=-2:92", "-q:v", "5", tmp,
+                }, null, ct);
+                if (code != 0 || !File.Exists(tmp)) throw new Exception("Zeitleisten-Bilder: " + LastLines(stderr));
+                File.Move(tmp, jpg, true);
+            }
+            result.Add(jpg);
+        }
+        return result;
+    }
+
+    /// <summary>
     /// Packt jede Tonspur als eigene WAV-Datei (48 kHz Stereo) aus, für die Vorschau im Editor.
     /// Gibt die Pfade in der Reihenfolge der Spuren zurück.
     /// </summary>

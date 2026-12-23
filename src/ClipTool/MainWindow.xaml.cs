@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using ClipTool.Core;
 using ClipTool.Services;
 using ClipTool.Views;
 
@@ -48,6 +50,105 @@ public partial class MainWindow : Window
             _views[key] = view;
         }
         Host.Content = view;
+    }
+
+    // ================= Tabs für offene Clips =================
+
+    private readonly Dictionary<EditorView, RadioButton> _clipTabs = new();
+
+    /// <summary>Der Clip, der gerade gezeigt wird (null = Übersicht).</summary>
+    public EditorView? ActiveEditor { get; private set; }
+
+    private EditorView? FindEditor(string path)
+        => _clipTabs.Keys.FirstOrDefault(e => string.Equals(e.ClipPath, path, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Öffnet den Clip in einem Tab. Ist er schon offen, wird dieser Tab genommen (nie zwei Editoren für denselben Clip).</summary>
+    public void OpenClip(ClipInfo clip, bool select)
+    {
+        var editor = FindEditor(clip.Path);
+        if (editor == null)
+        {
+            editor = new EditorView(clip) { Visibility = Visibility.Hidden };
+            editor.CloseRequested += CloseTab;
+            var tab = BuildTab(editor);
+            _clipTabs.Add(editor, tab);
+            TabStrip.Children.Add(tab);
+            EditorHost.Children.Add(editor);
+            TabBar.Visibility = Visibility.Visible;
+        }
+        if (select) SelectTab(editor);
+    }
+
+    /// <summary>Schliesst den Tab von diesem Clip. false = nicht offen oder es läuft gerade ein Export.</summary>
+    public bool CloseClip(string path)
+    {
+        if (FindEditor(path) is not { IsExporting: false } editor) return false;
+        CloseTab(editor);
+        return true;
+    }
+
+    private RadioButton BuildTab(EditorView editor)
+    {
+        var close = new Button
+        {
+            Style = (Style)FindResource("CaptionButton"), Content = "\uE8BB", FontSize = 8, Width = 22, Height = 22,
+            Margin = new Thickness(8, 0, -6, 0), ToolTip = "Clip schliessen (Strg+W)",
+        };
+        close.Click += (_, _) => CloseTab(editor);
+        var content = new StackPanel { Orientation = Orientation.Horizontal };
+        content.Children.Add(new TextBlock
+        {
+            Text = editor.ClipTitle, MaxWidth = 180, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
+        });
+        content.Children.Add(close);
+        var tab = new RadioButton
+        {
+            Style = (Style)FindResource("ClipTab"), GroupName = "ClipTabs", Content = content, ToolTip = Path.GetFileName(editor.ClipPath),
+        };
+        tab.Click += (_, _) => SelectTab(editor);
+        tab.MouseDown += (_, e) =>
+        {
+            if (e.ChangedButton != MouseButton.Middle) return;
+            CloseTab(editor);
+            e.Handled = true;
+        };
+        return tab;
+    }
+
+    private void HomeTab_Click(object sender, RoutedEventArgs e) => SelectTab(null);
+
+    /// <summary>Zeigt einen offenen Clip oder die Übersicht (null).</summary>
+    private void SelectTab(EditorView? editor)
+    {
+        if (ActiveEditor != editor) ActiveEditor?.Deactivate();
+        ActiveEditor = editor;
+        // Hidden statt Collapsed: So behalten Bibliothek und Editoren Grösse und Scroll-Position
+        HomePanel.Visibility = editor == null ? Visibility.Visible : Visibility.Hidden;
+        foreach (var e in _clipTabs.Keys) e.Visibility = e == editor ? Visibility.Visible : Visibility.Hidden;
+        (editor != null ? _clipTabs[editor] : HomeTab).IsChecked = true;
+        editor?.Focus();
+    }
+
+    private void CloseTab(EditorView editor)
+    {
+        if (!_clipTabs.Remove(editor, out var tab)) return;
+        if (ActiveEditor == editor) SelectTab(null);
+        editor.Close();
+        TabStrip.Children.Remove(tab);
+        EditorHost.Children.Remove(editor);
+        if (_clipTabs.Count == 0) TabBar.Visibility = Visibility.Collapsed;
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (e.Handled || ActiveEditor is not { } editor) return;
+        if (e.Key == Key.W && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            CloseTab(editor);
+            e.Handled = true;
+        }
+        else editor.HandleKey(e);
     }
 
     private void UpdateStatus()
@@ -146,6 +247,7 @@ public partial class MainWindow : Window
         if (!App.IsExiting)
         {
             e.Cancel = true;
+            ActiveEditor?.Deactivate();
             Hide();
             if (!_hintShown)
             {
@@ -155,5 +257,11 @@ public partial class MainWindow : Window
             }
         }
         base.OnClosing(e);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        foreach (var editor in _clipTabs.Keys) editor.Close();
+        base.OnClosed(e);
     }
 }

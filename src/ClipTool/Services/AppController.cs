@@ -455,7 +455,7 @@ public sealed class AppController : ObservableObject
         }
         _discordAppId = appId;
         _discord ??= new DiscordRpcClient(appId);
-        bool inEditor = Application.Current?.Windows.OfType<EditorWindow>().Any(w => w.IsVisible) == true;
+        bool inEditor = (Application.Current as App)?.IsEditorVisible == true;
         _discord.Set(DiscordPresence.Build(new PresenceState
         {
             Recording = RecordActive,

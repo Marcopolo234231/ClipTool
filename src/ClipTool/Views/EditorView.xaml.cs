@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -12,7 +13,7 @@ using ClipTool.Core;
 using ClipTool.Services;
 using Microsoft.Win32;
 
-namespace ClipTool;
+namespace ClipTool.Views;
 
 /// <summary>Eine Tonspur im Editor: Name, Lautstärke (Regler + %-Feld) und Stumm.</summary>
 public class TrackVm : ObservableObject
@@ -26,6 +27,9 @@ public class TrackVm : ObservableObject
     public Brush ColorBrush { get; }
 
     public event Action<TrackVm>? Changed;
+    public event Action<TrackVm>? AlwaysMutedChanged;
+    /// <summary>Beim Gesamtmix (Spur 1) nicht, der wird schon über die Einstellungen stummgeschaltet.</summary>
+    public Visibility AlwaysMutedVisibility { get; init; } = Visibility.Visible;
 
     public TrackVm(int index, string name)
     {
@@ -87,12 +91,34 @@ public class TrackVm : ObservableObject
         get => _muted;
         set { if (Set(ref _muted, value)) Changed?.Invoke(this); }
     }
+
+    private bool _alwaysMuted;
+    /// <summary>Spuren mit diesem Namen sind beim Öffnen von jedem Clip stumm.</summary>
+    public bool AlwaysMuted
+    {
+        get => _alwaysMuted;
+        set { if (Set(ref _alwaysMuted, value)) AlwaysMutedChanged?.Invoke(this); }
+    }
 }
 
-public partial class EditorWindow : Window
+/// <summary>
+/// Der Editor für einen Clip. Läuft als Tab im Hauptfenster (siehe MainWindow.OpenClip).
+/// Aufbau wie eine Schnitt-App am Handy: Vorschau, Zeitleiste, Werkzeuge unten. Die Einstellungen von einem
+/// Werkzeug sind nur sichtbar, solange es gewählt ist.
+/// </summary>
+public partial class EditorView : UserControl
 {
     private readonly ClipInfo _clip;
     public string ClipPath => _clip.Path;
+    /// <summary>Name für den Tab. Mit Uhrzeit, weil Clips ohne eigenen Titel alle gleich heissen (nach dem Spiel).</summary>
+    public string ClipTitle => _clip.Date.Date == DateTime.Today
+        ? $"{_clip.DisplayTitle} · {_clip.Date:HH:mm}"
+        : $"{_clip.DisplayTitle} · {_clip.Date:dd.MM.}";
+    public bool IsExporting => _exporting;
+    /// <summary>Der Editor möchte geschlossen werden (nach „Original ersetzen“).</summary>
+    public event Action<EditorView>? CloseRequested;
+    private bool _loadStarted, _closed;
+    private ToggleButton? _tool;
     private readonly ObservableCollection<TrackVm> _tracks = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(40) };
     private AudioPreview? _audio;
@@ -134,9 +160,13 @@ public partial class EditorWindow : Window
     private bool _dragMoved;
     private double _anchorX, _anchorY;
     private VisualBrush? _blurBgBrush, _blurFgBrush;
-    // Tempo und Rausschneiden: fertige Bereiche und der Teil, der gerade gewählt wird (Zeiten im Original)
+    // Schnitte, Tempo und Gelöschtes (Zeiten im Original). Die Listen werden nie verändert, immer ersetzt,
+    // darum reicht für „Rückgängig“ der alte Verweis.
+    private List<double> _splits = new();
     private List<EditRange> _ranges = new();
-    private double? _rangeA, _rangeB;
+    private Segment? _selected;
+    private record TimelineState(double Start, double End, List<double> Splits, List<EditRange> Ranges);
+    private readonly Stack<TimelineState> _undo = new(), _redo = new();
 
     // Tonwellen
     private readonly List<ClipTool.Controls.WaveformView> _waves = new();
@@ -144,26 +174,60 @@ public partial class EditorWindow : Window
     // Logo: Einstellungen werden beim Öffnen geladen; solange das läuft, nichts speichern
     private bool _loadingLogo;
 
-    public EditorWindow(ClipInfo clip)
+    public EditorView(ClipInfo clip)
     {
         InitializeComponent();
-        WindowStyling.Apply(this);
         _clip = clip;
         TrackList.ItemsSource = _tracks;
         TitleText.Text = clip.DisplayTitle;
         InfoText.Text = $"{UiHelpers.FormatDate(clip.Date)} · {clip.FileName}";
-        Title = $"{clip.DisplayTitle} – Clip bearbeiten";
 
         Bar.SeekRequested += t => Seek(t);
-        Bar.StartChanged += _ => { UpdateTrimTexts(); if (Bar.Position < Bar.Start) Seek(Bar.Start); };
-        Bar.EndChanged += _ => { UpdateTrimTexts(); if (Bar.Position > Bar.End) Seek(Bar.End); };
+        Bar.Clicked += SelectAt;
+        Bar.TrimStarting += Remember;
+        Bar.StartChanged += _ => { OnTrimChanged(); if (Bar.Position < Bar.Start) Seek(Bar.Start); };
+        Bar.EndChanged += _ => { OnTrimChanged(); if (Bar.Position > Bar.End) Seek(Bar.End); };
         _timer.Tick += (_, _) => OnTimer();
         _resumeTimer.Tick += (_, _) => ResumeAfterSeek();
+        App.Ctl.SettingsChanged += RedrawTimeline;
 
         LoadLogoSettings();
         LoadFrameSettings();
-        Loaded += async (_, _) => await LoadAsync();
-        PreviewKeyDown += OnKey;
+        Loaded += async (_, _) =>
+        {
+            if (_loadStarted) return;
+            _loadStarted = true;
+            await LoadAsync();
+        };
+    }
+
+    /// <summary>Nach einer neuen Akzentfarbe (Einstellungen) die selbst gezeichneten Teile auffrischen.</summary>
+    private void RedrawTimeline()
+    {
+        Bar.InvalidateVisual();
+        foreach (var w in _waves) w.Refresh();
+    }
+
+    /// <summary>Ein anderer Tab wird gezeigt oder das Fenster versteckt: nicht im Hintergrund weiterspielen.</summary>
+    public void Deactivate()
+    {
+        if (_playing) Pause();
+    }
+
+    /// <summary>Gibt Video und Ton frei. Danach ist der Editor nicht mehr brauchbar.</summary>
+    public void Close()
+    {
+        if (_closed) return;
+        _closed = true;
+        App.Ctl.SettingsChanged -= RedrawTimeline;
+        _timer.Stop();
+        _resumeTimer.Stop();
+        _playing = false;
+        _audio?.Dispose();
+        _audio = null;
+        Video.Stop();
+        Video.Close();
+        Video.Source = null;
     }
 
     private async Task LoadAsync()
@@ -179,6 +243,7 @@ public partial class EditorWindow : Window
         try
         {
             _probe = await ff.ProbeAsync(_clip.Path);
+            if (_closed) return;
             _duration = _probe.Duration;
             ResetCrop(); // jetzt ist die echte Bildgrösse bekannt
             InfoText.Text = $"{UiHelpers.FormatDate(_clip.Date)} · {_probe.Width}×{_probe.Height} · " +
@@ -192,17 +257,27 @@ public partial class EditorWindow : Window
                 var name = !string.IsNullOrWhiteSpace(_probe.AudioTitles[i]) ? _probe.AudioTitles[i]
                          : i < _clip.TrackNames.Count && !string.IsNullOrWhiteSpace(_clip.TrackNames[i]) ? _clip.TrackNames[i]
                          : s.GetTrackName(i);
-                var vm = new TrackVm(i, name);
-                if (i == 0 && s.FirstTrackIsMix && _probe.AudioTrackCount > 1) vm.Muted = true;
+                bool isMix = i == 0 && s.FirstTrackIsMix && _probe.AudioTrackCount > 1;
+                bool always = !isMix && s.MutedTracks.Contains(name, StringComparer.OrdinalIgnoreCase);
+                var vm = new TrackVm(i, name)
+                {
+                    Muted = isMix || always,
+                    AlwaysMuted = always,
+                    AlwaysMutedVisibility = isMix ? Visibility.Collapsed : Visibility.Visible,
+                };
                 vm.Changed += t => _audio?.SetVolume(t.Index, t.Volume, t.Muted);
+                vm.AlwaysMutedChanged += SaveAlwaysMuted;
                 _tracks.Add(vm);
             }
             MixHint.Visibility = s.FirstTrackIsMix && _probe.AudioTrackCount > 1 ? Visibility.Visible : Visibility.Collapsed;
+            NoAudioHint.Visibility = _tracks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            BuildTrackRows();
 
             Bar.Duration = _duration;
             Bar.End = _duration;
             Bar.Start = 0;
             UpdateTrimTexts();
+            _ = LoadFilmstripAsync(Path.Combine(AppPaths.AudioCacheDir, CacheKey()));
 
             // Video laden (stumm, der Ton kommt von uns)
             // Clips mit wechselnder Bildrate (z. B. Xbox Game Bar) bleiben im Windows-Player auf dem ersten Bild
@@ -228,6 +303,7 @@ public partial class EditorWindow : Window
                 }
             }
 
+            if (_closed) return;
             _videoSource = videoSource;
             // Erst abspielen lassen und erst nach MediaOpened anhalten (siehe Video_MediaOpened).
             // Play() und sofort Pause(), bevor das Video offen war, liess den Player manchmal 15 bis 30 s hängen.
@@ -241,11 +317,14 @@ public partial class EditorWindow : Window
             if (!wavs.All(File.Exists))
                 wavs = await ff.ExtractAudioTracksAsync(_clip.Path, _probe.AudioTrackCount, cacheDir);
             if (Directory.Exists(cacheDir)) Directory.SetLastWriteTime(cacheDir, DateTime.Now);
+            if (_closed) return;
 
             if (wavs.Count > 0)
             {
-                _audio = new AudioPreview(wavs);
-                foreach (var t in _tracks) _audio.SetVolume(t.Index, t.Volume, t.Muted);
+                // Ohne Tongerät (nichts angeschlossen, Remotedesktop) soll der Rest vom Editor trotzdem gehen
+                try { _audio = new AudioPreview(wavs); }
+                catch (Exception ex) { Log.Write("Editor: Ton kann nicht abgespielt werden: " + ex.Message); }
+                foreach (var t in _tracks) _audio?.SetVolume(t.Index, t.Volume, t.Muted);
                 _ = BuildWaveformsAsync(wavs);
             }
 
@@ -255,11 +334,13 @@ public partial class EditorWindow : Window
                 LoadingText.Text = "Video wird geöffnet …";
                 await Task.WhenAny(_mediaOpened.Task, Task.Delay(8000));
                 if (!_mediaOpened.Task.IsCompleted) Log.Write("Editor: Video nach 8 s noch nicht offen");
+                if (_closed) return;
             }
 
             LoadingText.Visibility = Visibility.Collapsed;
             PlayButton.IsEnabled = true;
             SetExportButtons(true);
+            foreach (var tool in Tools.Children.OfType<ButtonBase>()) tool.IsEnabled = true;
             _ready = true;
             UpdateEffects();
             _timer.Start();
@@ -267,6 +348,7 @@ public partial class EditorWindow : Window
         catch (Exception ex)
         {
             Log.Write("Editor laden: " + ex);
+            if (_closed) return;
             LoadingText.Visibility = Visibility.Visible;
             LoadingText.Text = "Clip konnte nicht geladen werden:\n" + ex.Message;
         }
@@ -377,6 +459,7 @@ public partial class EditorWindow : Window
         Bar.Position = t;
         UpdateTimeText(t);
         UpdateWaveLine(t);
+        UpdateCutButtons();
     }
 
     private void ResumeAfterSeek()
@@ -445,13 +528,14 @@ public partial class EditorWindow : Window
         Bar.Position = pos;
         UpdateTimeText(pos);
         UpdateWaveLine(pos);
+        UpdateCutButtons();
     }
 
     private void UpdateTimeText(double pos)
     {
         TimeText.Text = $"{UiHelpers.FormatTime(pos, true)} / {UiHelpers.FormatTime(_duration)}";
         if (_probe is { Fps: > 0 })
-            FrameText.Text = $"{FrameIndex(pos) + 1} / {Math.Max(1, (int)Math.Round(_duration * Fps))}";
+            FrameText.Text = $"Bild {FrameIndex(pos) + 1} / {Math.Max(1, (int)Math.Round(_duration * Fps))}";
     }
 
     // ================= Bild für Bild =================
@@ -483,31 +567,127 @@ public partial class EditorWindow : Window
         UpdateWaveTrim();
         StartText.Text = UiHelpers.FormatTime(Bar.Start, true);
         EndText.Text = UiHelpers.FormatTime(Bar.End, true);
-        LengthText.Text = (Bar.End - Bar.Start).ToString("0.0", CultureInfo.InvariantCulture) + " s";
     }
 
-    private void SetStart_Click(object sender, RoutedEventArgs e) { Bar.Start = Bar.Position; UpdateTrimTexts(); }
-    private void SetEnd_Click(object sender, RoutedEventArgs e) { Bar.End = Bar.Position; UpdateTrimTexts(); }
-    private void ResetTrim_Click(object sender, RoutedEventArgs e) { Bar.Start = 0; Bar.End = _duration; UpdateTrimTexts(); }
-
-    private void OnKey(object sender, KeyEventArgs e)
+    /// <summary>Start oder Ende wurde verschoben. Das gewählte Stück stimmt dann vielleicht nicht mehr.</summary>
+    private void OnTrimChanged()
     {
-        if (e.OriginalSource is TextBox) return; // beim Tippen im %-Feld nichts abfangen
+        _selected = null;
+        UpdateTrimTexts();
+    }
+
+    private void SetTrim(double start, double end)
+    {
+        if (!_ready) return;
+        Remember();
+        ApplyTrim(start, end);
+        OnTrimChanged();
+    }
+
+    /// <summary>Setzt beide Werte. Die Leiste lässt Start nie über Ende, darum zuerst Platz machen.</summary>
+    private void ApplyTrim(double start, double end)
+    {
+        Bar.Start = 0;
+        Bar.End = end;
+        Bar.Start = start;
+    }
+
+    private void SetStart_Click(object sender, RoutedEventArgs e) => SetTrim(Bar.Position, Bar.End);
+    private void SetEnd_Click(object sender, RoutedEventArgs e) => SetTrim(Bar.Start, Math.Max(Bar.Position, Bar.Start + 0.2));
+    private void ResetTrim_Click(object sender, RoutedEventArgs e) => SetTrim(0, _duration);
+
+    /// <summary>Tasten, kommen vom Hauptfenster, solange dieser Tab gezeigt wird.</summary>
+    public void HandleKey(KeyEventArgs e)
+    {
+        if (e.OriginalSource is TextBox) return; // beim Tippen nichts abfangen
+        bool ctrl = Keyboard.Modifiers == ModifierKeys.Control;
+        bool shift = Keyboard.Modifiers == ModifierKeys.Shift;
+        bool plain = Keyboard.Modifiers == ModifierKeys.None;
         switch (e.Key)
         {
-            case Key.Space: TogglePlay(); e.Handled = true; break;
-            case Key.I: SetStart_Click(this, new RoutedEventArgs()); e.Handled = true; break;
-            case Key.O: SetEnd_Click(this, new RoutedEventArgs()); e.Handled = true; break;
-            case Key.A: RangeStartHere_Click(this, new RoutedEventArgs()); e.Handled = true; break;
-            case Key.B: RangeEndHere_Click(this, new RoutedEventArgs()); e.Handled = true; break;
-            case Key.Delete: ApplyRange(EditRange.Cut); e.Handled = true; break;
-            case Key.OemComma: StepFrames(-1); e.Handled = true; break;
-            case Key.OemPeriod: StepFrames(1); e.Handled = true; break;
-            case Key.Left when Keyboard.Modifiers == ModifierKeys.Control: StepFrames(-1); e.Handled = true; break;
-            case Key.Right when Keyboard.Modifiers == ModifierKeys.Control: StepFrames(1); e.Handled = true; break;
-            case Key.Left: Seek(Bar.Position - (Keyboard.Modifiers == ModifierKeys.Shift ? 5 : 1)); e.Handled = true; break;
-            case Key.Right: Seek(Bar.Position + (Keyboard.Modifiers == ModifierKeys.Shift ? 5 : 1)); e.Handled = true; break;
+            case Key.Space when plain: TogglePlay(); break;
+            case Key.S when plain: Split(); break;
+            case Key.Delete when plain: DeleteOrRestore(); break;
+            case Key.I when plain: SetStart_Click(this, new RoutedEventArgs()); break;
+            case Key.O when plain: SetEnd_Click(this, new RoutedEventArgs()); break;
+            case Key.Z when ctrl: Undo(); break;
+            case Key.Y when ctrl: Redo(); break;
+            case Key.Escape when _tool != null: SetTool(null); break;
+            case Key.OemComma when plain: StepFrames(-1); break;
+            case Key.OemPeriod when plain: StepFrames(1); break;
+            case Key.Left when ctrl: StepFrames(-1); break;
+            case Key.Right when ctrl: StepFrames(1); break;
+            case Key.Left: Seek(Bar.Position - (shift ? 5 : 1)); break;
+            case Key.Right: Seek(Bar.Position + (shift ? 5 : 1)); break;
+            default: return;
         }
+        e.Handled = true;
+    }
+
+    // ================= Werkzeuge =================
+
+    private void Tool_Click(object sender, RoutedEventArgs e)
+        => SetTool(sender is ToggleButton { IsChecked: true } tool ? tool : null);
+
+    private void CloseTool_Click(object sender, RoutedEventArgs e) => SetTool(null);
+
+    /// <summary>
+    /// Öffnet die Einstellungen von einem Werkzeug (null = alles zu). Die Griffe zum Kürzen und der Rahmen zum
+    /// Zuschneiden sind nur da, solange ihr Werkzeug offen ist.
+    /// </summary>
+    private void SetTool(ToggleButton? tool)
+    {
+        _tool = tool;
+        foreach (var (button, panel) in new (ToggleButton, FrameworkElement)[]
+                 {
+                     (TrimTool, TrimPanel), (SpeedTool, SpeedPanel), (AudioTool, AudioPanel), (CropTool, CropPanel),
+                     (RotateTool, RotatePanel), (TextTool, TextPanel), (LogoTool, LogoPanel),
+                 })
+        {
+            button.IsChecked = button == tool;
+            panel.Visibility = button == tool ? Visibility.Visible : Visibility.Collapsed;
+        }
+        ToolPanel.Visibility = tool != null ? Visibility.Visible : Visibility.Collapsed;
+        ToolTitle.Text = tool?.Content as string ?? "";
+        Bar.HandlesEnabled = tool == TrimTool;
+        UpdateEffects();
+        if (tool == TextTool) OverlayTextBox.Focus();
+        else Focus();
+    }
+
+    // ================= Rückgängig =================
+
+    private TimelineState CurrentTimeline => new(Bar.Start, Bar.End, _splits, _ranges);
+
+    /// <summary>Vor jeder Änderung an der Zeitleiste aufrufen.</summary>
+    private void Remember()
+    {
+        _undo.Push(CurrentTimeline);
+        _redo.Clear();
+        UpdateUndoButtons();
+    }
+
+    private void Undo_Click(object sender, RoutedEventArgs e) => Undo();
+    private void Redo_Click(object sender, RoutedEventArgs e) => Redo();
+    private void Undo() => Restore(_undo, _redo);
+    private void Redo() => Restore(_redo, _undo);
+
+    private void Restore(Stack<TimelineState> from, Stack<TimelineState> to)
+    {
+        if (!_ready || from.Count == 0) return;
+        to.Push(CurrentTimeline);
+        var state = from.Pop();
+        _splits = state.Splits;
+        _ranges = state.Ranges;
+        ApplyTrim(state.Start, state.End);
+        OnTrimChanged();
+        UpdateUndoButtons();
+    }
+
+    private void UpdateUndoButtons()
+    {
+        UndoButton.IsEnabled = _undo.Count > 0;
+        RedoButton.IsEnabled = _redo.Count > 0;
     }
 
     // ================= Tonspuren =================
@@ -527,42 +707,81 @@ public partial class EditorWindow : Window
         }
     }
 
-    // ================= Tonwellen =================
+    /// <summary>„Beim Öffnen immer stumm“ für alle Clips merken (nach dem Namen der Spur).</summary>
+    private static void SaveAlwaysMuted(TrackVm t)
+    {
+        var s = App.Ctl.Settings;
+        s.MutedTracks.RemoveAll(n => string.Equals(n, t.Name, StringComparison.OrdinalIgnoreCase));
+        if (t.AlwaysMuted)
+        {
+            s.MutedTracks.Add(t.Name);
+            t.Muted = true;
+        }
+        s.Save();
+    }
+
+    // ================= Zeitleiste: Bilder und Tonwellen =================
+
+    /// <summary>Bilder für die Zeitleiste holen (werden zwischengespeichert). Ohne sie geht alles andere trotzdem.</summary>
+    private async Task LoadFilmstripAsync(string cacheDir)
+    {
+        try
+        {
+            var files = await App.Ctl.FFmpeg.CreateFilmstripAsync(_clip.Path, _duration, 16, cacheDir);
+            if (_closed) return;
+            Bar.Filmstrip = files.Select(f => UiHelpers.LoadImage(f)).OfType<ImageSource>().ToList();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Zeitleisten-Bilder: " + ex.Message);
+        }
+    }
+
+    /// <summary>Unter der Zeitleiste eine Zeile pro Tonspur: Stumm-Knopf, Name, Tonwelle (die Welle kommt später dazu).</summary>
+    private void BuildTrackRows()
+    {
+        foreach (var t in _tracks)
+        {
+            var wave = new ClipTool.Controls.WaveformView
+            {
+                Color = (t.ColorBrush as SolidColorBrush)?.Color ?? Colors.CornflowerBlue,
+                VolumePercent = t.Volume,
+                Muted = t.Muted,
+                Margin = new Thickness(0, 0, 0, 4),
+                ToolTip = t.Name,
+            };
+            wave.SetPeaks(Array.Empty<float>(), _duration);
+            wave.SeekRequested += pos => Seek(pos);
+            t.Changed += vm => { wave.VolumePercent = vm.Volume; wave.Muted = vm.Muted; wave.Refresh(); };
+            _waves.Add(wave);
+            WavePanel.Children.Add(wave);
+
+            var mute = new ToggleButton
+            {
+                Style = (Style)FindResource("MuteToggle"), Width = 28, Height = 24, FontSize = 12, Focusable = false,
+                ToolTip = $"„{t.Name}“ stummschalten",
+            };
+            mute.SetBinding(ToggleButton.IsCheckedProperty, new System.Windows.Data.Binding(nameof(TrackVm.Muted)) { Source = t, Mode = System.Windows.Data.BindingMode.TwoWay });
+            DockPanel.SetDock(mute, Dock.Left);
+            var row = new DockPanel { Height = 24, Margin = new Thickness(0, 0, 0, 4) };
+            row.Children.Add(mute);
+            row.Children.Add(new TextBlock
+            {
+                Text = t.Name, FontSize = 12, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis, Foreground = t.ColorBrush, ToolTip = t.Name,
+            });
+            WaveNames.Children.Add(row);
+        }
+        WaveLine.Visibility = _waves.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private async Task BuildWaveformsAsync(List<string> wavs)
     {
         try
         {
             var peaks = await Task.Run(() => wavs.Select(w => ClipTool.Controls.WaveformView.ComputePeaks(w)).ToList());
-            WaveNames.Children.Clear();
-            WavePanel.Children.Clear();
-            _waves.Clear();
-            foreach (var t in _tracks)
-            {
-                if (t.Index >= peaks.Count) continue;
-                var wave = new ClipTool.Controls.WaveformView
-                {
-                    Color = (t.ColorBrush as SolidColorBrush)?.Color ?? Colors.CornflowerBlue,
-                    VolumePercent = t.Volume,
-                    Muted = t.Muted,
-                    Margin = new Thickness(0, 0, 0, 4),
-                    ToolTip = t.Name,
-                };
-                wave.SetPeaks(peaks[t.Index], _duration);
-                wave.SetTrim(Bar.Start, Bar.End);
-                wave.SeekRequested += pos => Seek(pos);
-                t.Changed += vm => { wave.VolumePercent = vm.Volume; wave.Muted = vm.Muted; wave.Refresh(); };
-                _waves.Add(wave);
-                WavePanel.Children.Add(wave);
-
-                WaveNames.Children.Add(new TextBlock
-                {
-                    Text = t.Name, Height = 24, Margin = new Thickness(0, 0, 0, 4), FontSize = 11.5,
-                    TextAlignment = TextAlignment.Right, TextTrimming = TextTrimming.CharacterEllipsis,
-                    Padding = new Thickness(0, 4, 0, 0), Foreground = t.ColorBrush,
-                });
-            }
-            WaveLine.Visibility = _waves.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_closed) return;
+            for (int i = 0; i < _waves.Count && i < peaks.Count; i++) _waves[i].SetPeaks(peaks[i], _duration);
         }
         catch (Exception ex)
         {
@@ -604,7 +823,7 @@ public partial class EditorWindow : Window
         UpdateOverlay();
     }
 
-    // ================= Tempo und Rausschneiden =================
+    // ================= Teilen, Löschen und Tempo =================
 
     /// <summary>Wenn t in einem rausgeschnittenen Teil liegt: ans Ende davon (auch über mehrere hintereinander).</summary>
     private double SkipCuts(double t)
@@ -613,18 +832,57 @@ public partial class EditorWindow : Window
         return t;
     }
 
-    private void RangeStartHere_Click(object sender, RoutedEventArgs e)
+    private List<Segment> CurrentSegments => Segments.Build(Bar.Start, Bar.End, _splits, _ranges);
+
+    /// <summary>Das angeklickte Stück, sonst das an der aktuellen Stelle (ohne Schnitte: der ganze Clip).</summary>
+    private Segment? Target => _selected ?? Segments.At(CurrentSegments, Bar.Position);
+
+    private double FactorOf(Segment s)
     {
-        _rangeA = Bar.Position;
-        if (_rangeB is not { } b || b <= _rangeA + 0.1) _rangeB = Math.Min(Bar.Position + 2, _duration);
+        var mid = (s.Start + s.End) / 2;
+        return _ranges.FirstOrDefault(r => mid >= r.Start && mid < r.End)?.Factor ?? 1;
+    }
+
+    /// <summary>Klick in die Zeitleiste wählt das Stück dort (nochmals klicken: Auswahl weg).</summary>
+    private void SelectAt(double t)
+    {
+        if (!_ready) return;
+        var segments = CurrentSegments;
+        var hit = segments.Count > 1 ? Segments.At(segments, t) : null;
+        _selected = hit == _selected ? null : hit;
         UpdateRanges();
     }
 
-    private void RangeEndHere_Click(object sender, RoutedEventArgs e)
+    private void Split_Click(object sender, RoutedEventArgs e) => Split();
+
+    private void Split()
     {
-        _rangeB = Bar.Position;
-        if (_rangeA is not { } a || a >= _rangeB - 0.1) _rangeA = Math.Max(0, Bar.Position - 2);
+        var pos = Bar.Position;
+        if (!_ready || !Segments.CanSplit(CurrentSegments, pos)) return;
+        Remember();
+        _splits = _splits.Append(pos).ToList();
+        _selected = Segments.At(CurrentSegments, pos);
         UpdateRanges();
+    }
+
+    private void Delete_Click(object sender, RoutedEventArgs e) => DeleteOrRestore();
+
+    private void DeleteOrRestore()
+    {
+        if (_ready && Target is { } t) ApplyRange(FactorOf(t) <= 0 ? 1 : EditRange.Cut);
+    }
+
+    private void UpdateCutButtons()
+    {
+        if (!_ready) return;
+        SplitButton.IsEnabled = Segments.CanSplit(CurrentSegments, Bar.Position);
+        var t = Target;
+        DeleteButton.IsEnabled = t != null;
+        bool restore = t != null && FactorOf(t) <= 0;
+        DeleteButton.Content = restore ? "Zurückholen" : "Löschen";
+        DeleteButton.Tag = restore ? "\uE7A7" : "\uE74D";
+        RangeText.Text = t == null ? "–"
+            : $"{(CurrentSegments.Count > 1 ? "Stück" : "Ganzer Clip")} {UiHelpers.FormatTime(t.Start, true)} – {UiHelpers.FormatTime(t.End, true)}: {EditRanges.Describe(FactorOf(t))}";
     }
 
     private void ApplySpeed_Click(object sender, RoutedEventArgs e)
@@ -634,36 +892,43 @@ public partial class EditorWindow : Window
             ApplyRange(f);
     }
 
-    /// <summary>Gibt dem gewählten Teil ein Tempo (0 = rausschneiden, 1 = wieder normal).</summary>
+    /// <summary>Gibt dem gewählten Stück ein Tempo (0 = rausschneiden, 1 = wieder normal).</summary>
     private void ApplyRange(double factor)
     {
-        if (!_ready) return;
-        // Noch kein Teil gewählt: 2 Sekunden ab der aktuellen Position
-        var a = _rangeA ?? Bar.Position;
-        var b = _rangeB ?? Math.Min(a + 2, _duration);
-        if (b - a < EditRanges.MinLength)
+        if (!_ready || Target is not { } t) return;
+        var ranges = EditRanges.Add(_ranges, new EditRange(t.Start, t.End, factor));
+        if (factor <= 0 && FFmpegService.GetSegments(RequestFor(ranges)).Count == 0)
         {
-            Dialog.Show("Wähl zuerst mit „Von hier“ und „Bis hier“ einen Teil aus.", "Tempo");
+            Dialog.Show("Damit wäre vom Clip nichts mehr übrig. Teil ihn zuerst mit „Teilen“ und lösch dann nur ein Stück.", "Löschen");
             return;
         }
-        _ranges = EditRanges.Add(_ranges, new EditRange(a, b, factor));
-        _rangeA = _rangeB = null;
+        Remember();
+        // Die Ränder als Schnitte behalten, sonst verschmilzt das Stück mit den Nachbarn, sobald es wieder normal ist
+        _splits = _splits.Concat(new[] { t.Start, t.End }.Where(p => p > Bar.Start && p < Bar.End && !_splits.Contains(p))).ToList();
+        _ranges = ranges;
+        if (factor <= 0) _selected = null;
         UpdateRanges();
     }
 
     private void RemoveRange(EditRange r)
     {
+        Remember();
         _ranges = _ranges.Where(x => x != r).ToList();
         UpdateRanges();
     }
 
+    private ExportRequest RequestFor(List<EditRange> ranges) => new()
+    {
+        InputPath = "", OutputPath = "", Start = Bar.Start, End = Bar.End,
+        Tracks = Array.Empty<ExportTrack>(), Ranges = ranges,
+    };
+
     private void UpdateRanges()
     {
         Bar.Ranges = _ranges;
-        Bar.Pending = _rangeA is { } pa && _rangeB is { } pb ? (Math.Min(pa, pb), Math.Max(pa, pb)) : null;
-        RangeText.Text = Bar.Pending is { } p
-            ? $"{UiHelpers.FormatTime(p.A, true)} – {UiHelpers.FormatTime(p.B, true)}"
-            : "–";
+        Bar.Splits = _splits;
+        Bar.Selected = _selected;
+        UpdateCutButtons();
 
         RangeList.Children.Clear();
         foreach (var r in _ranges)
@@ -690,26 +955,15 @@ public partial class EditorWindow : Window
             panel.Children.Add(remove);
             RangeList.Children.Add(new Border
             {
-                Child = panel, Padding = new Thickness(8, 3, 4, 3), Margin = new Thickness(0, 0, 6, 4), CornerRadius = new CornerRadius(6),
+                Child = panel, Padding = new Thickness(8, 3, 4, 3), Margin = new Thickness(0, 0, 0, 4), HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(6),
                 Background = new SolidColorBrush(Color.FromArgb(40, color.R, color.G, color.B)),
                 BorderBrush = brush, BorderThickness = new Thickness(1),
             });
         }
 
-        if (_ranges.Count == 0)
-        {
-            RangeInfo.Text = "Wähl einen Teil und klick auf ein Tempo oder „Rausschneiden“. Mehrere Teile gehen auch.";
-            return;
-        }
-        var req = new ExportRequest
-        {
-            InputPath = "", OutputPath = "", Start = Bar.Start, End = Bar.End,
-            Tracks = Array.Empty<ExportTrack>(), Ranges = _ranges,
-        };
-        var segs = FFmpegService.GetSegments(req);
-        RangeInfo.Text = segs.Count == 0
-            ? "Du hast den ganzen Ausschnitt rausgeschnitten."
-            : $"Export wird {FFmpegService.OutputDuration(req):0.0} s lang. Rausgeschnittenes wird in der Vorschau übersprungen, das Tempo siehst du erst im Export.";
+        LengthText.Text = $"Fertig {UiHelpers.FormatTime(FFmpegService.OutputDuration(RequestFor(_ranges)), true)}";
+        RangeInfo.Text = "Teil den Clip mit „Teilen“ und klick ein Stück in der Zeitleiste an, um nur dieses zu ändern. " +
+                         "Das Tempo siehst du erst im exportierten Video.";
     }
 
     /// <summary>Wo das Video im Fenster tatsächlich zu sehen ist (wegen Stretch=Uniform mit schwarzen Rändern, nach dem Drehen).</summary>
@@ -755,9 +1009,16 @@ public partial class EditorWindow : Window
         var (outW, outH) = FrameMath.OutputSize(frame, _probe.Width, _probe.Height, null);
         Rect area;
 
-        var cropVis = blur ? Visibility.Collapsed : Visibility.Visible;
-        foreach (var el in new FrameworkElement[] { CropFrame, DimTop, DimBottom, DimLeft, DimRight, HandleTL, HandleTR, HandleBL, HandleBR })
+        // Rahmen und Ecken nur mit offenem Werkzeug „Zuschneiden“. Sonst ist das Weggeschnittene einfach schwarz.
+        bool cropping = _tool == CropTool;
+        var cropVis = cropping && !blur ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var el in new FrameworkElement[] { CropFrame, HandleTL, HandleTR, HandleBL, HandleBR })
             el.Visibility = cropVis;
+        foreach (var el in new[] { DimTop, DimBottom, DimLeft, DimRight })
+        {
+            el.Visibility = blur ? Visibility.Collapsed : Visibility.Visible;
+            el.Fill = cropping ? CropDim : Brushes.Black;
+        }
         var blurVis = blur ? Visibility.Visible : Visibility.Collapsed;
         foreach (var el in new FrameworkElement[] { BlurCover, BlurBg, BlurDim, BlurFg, BlurFrameLine })
             el.Visibility = blurVis;
@@ -784,10 +1045,12 @@ public partial class EditorWindow : Window
             var f = CropRect(v);
             area = f;
             Place(CropFrame, f);
-            Place(DimTop, new Rect(v.X, v.Y, v.Width, Math.Max(0, f.Y - v.Y)));
-            Place(DimBottom, new Rect(v.X, f.Bottom, v.Width, Math.Max(0, v.Bottom - f.Bottom)));
-            Place(DimLeft, new Rect(v.X, f.Y, Math.Max(0, f.X - v.X), f.Height));
-            Place(DimRight, new Rect(f.Right, f.Y, Math.Max(0, v.Right - f.Right), f.Height));
+            // 1 px über das Video hinaus, sonst bleibt am Rand eine feine Linie vom Bild stehen
+            var o = _crop.IsFull ? v : Rect.Inflate(v, 1, 1);
+            Place(DimTop, new Rect(o.X, o.Y, o.Width, Math.Max(0, f.Y - o.Y)));
+            Place(DimBottom, new Rect(o.X, f.Bottom, o.Width, Math.Max(0, o.Bottom - f.Bottom)));
+            Place(DimLeft, new Rect(o.X, f.Y, Math.Max(0, f.X - o.X), f.Height));
+            Place(DimRight, new Rect(f.Right, f.Y, Math.Max(0, o.Right - f.Right), f.Height));
             void Handle(FrameworkElement h, double x, double y)
             {
                 Canvas.SetLeft(h, x - h.Width / 2);
@@ -832,6 +1095,8 @@ public partial class EditorWindow : Window
         Canvas.SetLeft(PreviewText, area.X + (area.Width - tw) / 2);
         Canvas.SetTop(PreviewText, top);
     }
+
+    private static readonly Brush CropDim = new SolidColorBrush(Color.FromArgb(0xB4, 0, 0, 0));
 
     private static void Place(FrameworkElement el, Rect r)
     {
@@ -927,18 +1192,9 @@ public partial class EditorWindow : Window
 
     private void LoadFrameSettings()
     {
+        // Das Format fängt immer bei „Original“ an: Zugeschnitten wird nur, wenn man es bei diesem Clip auswählt
         _loadingFrame = true;
-        var s = App.Ctl.Settings;
-        (s.EditorFormat switch
-        {
-            FrameFormat.Vertical916 => Fmt916,
-            FrameFormat.Square => Fmt11,
-            FrameFormat.Portrait45 => Fmt45,
-            FrameFormat.Wide169 => Fmt169,
-            FrameFormat.Free => FmtFree,
-            _ => FmtOriginal,
-        }).IsChecked = true;
-        (s.EditorFill == FillMode.Blur ? FillBlur : FillCrop).IsChecked = true;
+        (App.Ctl.Settings.EditorFill == FillMode.Blur ? FillBlur : FillCrop).IsChecked = true;
         _loadingFrame = false;
         ReadFormatUi();
     }
@@ -970,7 +1226,6 @@ public partial class EditorWindow : Window
         if (_loadingFrame || !IsInitialized) return;
         ReadFormatUi();
         var s = App.Ctl.Settings;
-        s.EditorFormat = _format;
         s.EditorFill = _fill;
         s.Save();
         if (_ready) UpdateOverlay();
@@ -999,14 +1254,18 @@ public partial class EditorWindow : Window
         ApplyPreviewTransform();
     }
 
-    private void ResetFrame_Click(object sender, RoutedEventArgs e)
+    private void ResetCrop_Click(object sender, RoutedEventArgs e)
     {
-        _rotation = 0;
-        _flipH = _flipV = false;
-        FlipHToggle.IsChecked = FlipVToggle.IsChecked = false;
         FmtOriginal.IsChecked = true; // löst Format_Changed aus
         _crop = CropBox.Full;
-        ApplyPreviewTransform();
+        if (_ready) UpdateOverlay();
+    }
+
+    private void ResetRotate_Click(object sender, RoutedEventArgs e)
+    {
+        FlipHToggle.IsChecked = FlipVToggle.IsChecked = false;
+        Flip_Click(this, new RoutedEventArgs());
+        Rotate(-_rotation);
     }
 
     /// <summary>Video in der Vorschau drehen/spiegeln, genau wie im Export (erst drehen, dann spiegeln).</summary>
@@ -1085,7 +1344,7 @@ public partial class EditorWindow : Window
     private async void ChooseLogo_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new OpenFileDialog { Title = "Logo wählen (am besten PNG mit durchsichtigem Hintergrund)", Filter = AvatarImporter.FileFilter };
-        if (dlg.ShowDialog(this) != true)
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true)
         {
             // Abgebrochen und es gibt noch kein Bild → Häkchen wieder weg
             if (ActiveLogoPath == null) { _loadingLogo = true; LogoCheck.IsChecked = false; _loadingLogo = false; }
@@ -1152,8 +1411,15 @@ public partial class EditorWindow : Window
     // ================= Export =================
 
     private void SetExportButtons(bool enabled)
-        => ExportMixButton.IsEnabled = SaveButton.IsEnabled = ExportAudioButton.IsEnabled =
-           ExportDiscordButton.IsEnabled = ExportGifButton.IsEnabled = enabled;
+        => SaveButton.IsEnabled = ExportButton.IsEnabled = enabled;
+
+    private void Export_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExportButton.ContextMenu is not { } menu) return;
+        menu.PlacementTarget = ExportButton;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
 
     private async void ExportMix_Click(object sender, RoutedEventArgs e) => await ExportAsync(ExportMode.Mixed, false);
     private async void Save_Click(object sender, RoutedEventArgs e)
@@ -1161,7 +1427,7 @@ public partial class EditorWindow : Window
         if (_exporting) return;
         var s = App.Ctl.Settings;
         bool firstIsMix = s.FirstTrackIsMix && _tracks.Count > 1;
-        var choice = SaveDialog.Ask(this, _clip.FileName, _tracks.Count, firstIsMix, s.SaveKeepTracks);
+        var choice = SaveDialog.Ask(Window.GetWindow(this)!, _clip.FileName, _tracks.Count, firstIsMix, s.SaveKeepTracks);
         if (choice is not { } c) return;
         if (_tracks.Count > 1 && s.SaveKeepTracks != c.KeepTracks)
         {
@@ -1195,13 +1461,9 @@ public partial class EditorWindow : Window
         if (gif)
         {
             // GIFs werden schnell riesig, darum bei langen Ausschnitten nachfragen
-            var len = FFmpegService.OutputDuration(new ExportRequest
-            {
-                InputPath = "", OutputPath = "", Start = Bar.Start, End = Bar.End,
-                Tracks = Array.Empty<ExportTrack>(), Ranges = _ranges.ToList(),
-            });
+            var len = FFmpegService.OutputDuration(RequestFor(_ranges));
             if (len > 20 && Dialog.Show($"Das GIF wird {len:0} Sekunden lang und damit ziemlich gross. " +
-                                        "Am besten kürzt du es mit Start/Ende auf ein paar Sekunden. Trotzdem machen?",
+                                        "Am besten kürzt du den Clip auf ein paar Sekunden. Trotzdem machen?",
                     "GIF", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
         }
@@ -1221,6 +1483,7 @@ public partial class EditorWindow : Window
         _exporting = true;
         SetExportButtons(false);
         OpenExportButton.Visibility = Visibility.Collapsed;
+        ExportBar.Visibility = Visibility.Visible;
         ExportProgress.Visibility = Visibility.Visible;
         ExportProgress.Value = 0;
         var busyText = forDiscord ? "Mache Discord-Version … " : gif ? "Mache GIF … " : overwrite ? "Speichere … " : "Exportiere … ";
@@ -1343,8 +1606,8 @@ public partial class EditorWindow : Window
         // Mit der neuen Datei weitermachen (Start/Ende usw. sind jetzt schon eingerechnet)
         var app = (App)Application.Current;
         var path = final;
-        Dispatcher.BeginInvoke(() => app.OpenEditor(path));
-        Close();
+        CloseRequested?.Invoke(this);
+        app.OpenEditor(path);
     }
 
     private void OpenExport_Click(object sender, RoutedEventArgs e)
@@ -1353,15 +1616,4 @@ public partial class EditorWindow : Window
     }
 
     private void ShowInFolder_Click(object sender, RoutedEventArgs e) => UiHelpers.ShowInExplorer(_clip.Path);
-
-    protected override void OnClosed(EventArgs e)
-    {
-        _timer.Stop();
-        _resumeTimer.Stop();
-        _audio?.Dispose();
-        _audio = null;
-        Video.Stop();
-        Video.Close();
-        base.OnClosed(e);
-    }
 }
