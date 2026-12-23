@@ -40,6 +40,19 @@ public static class WindowStyling
             HwndSource.FromHwnd(hwnd)?.AddHook((IntPtr h, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) =>
             {
                 if (msg == WM_GETMINMAXINFO) FitMaximizedToWorkArea(w, h, lParam);
+                else if (msg == WM_SETTEXT || msg == WM_SETICON)
+                {
+                    // Windows malt beim Ändern von Titel oder Symbol die alte graue Titelleiste mit den
+                    // klassischen Knöpfen über unser Fenster (oben rechts sichtbar, bis das Fenster neu gezeichnet wird).
+                    // Darum das Fenster dafür kurz als unsichtbar markieren, dann malt Windows nichts.
+                    handled = true;
+                    return DefWindowProcWithoutPainting(h, msg, wParam, lParam);
+                }
+                else if (msg == WM_NCUAHDRAWCAPTION || msg == WM_NCUAHDRAWFRAME)
+                {
+                    // Gleiches Problem über die (nicht dokumentierten) Design-Nachrichten: nichts malen
+                    handled = true;
+                }
                 return IntPtr.Zero;
             });
         };
@@ -104,7 +117,21 @@ public static class WindowStyling
         return c.X >= monitor.Left && c.X < monitor.Right && c.Y >= monitor.Top && c.Y < monitor.Bottom;
     }
 
+    private static IntPtr DefWindowProcWithoutPainting(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam)
+    {
+        var style = GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();
+        bool visible = (style & WS_VISIBLE) != 0;
+        if (visible) SetWindowLongPtr(hwnd, GWL_STYLE, new IntPtr(style & ~WS_VISIBLE));
+        var result = DefWindowProc(hwnd, msg, wParam, lParam);
+        if (visible) SetWindowLongPtr(hwnd, GWL_STYLE, new IntPtr(style));
+        return result;
+    }
+
     private const int WM_GETMINMAXINFO = 0x0024;
+    private const int WM_SETTEXT = 0x000C, WM_SETICON = 0x0080;
+    private const int WM_NCUAHDRAWCAPTION = 0x00AE, WM_NCUAHDRAWFRAME = 0x00AF;
+    private const int GWL_STYLE = -16;
+    private const long WS_VISIBLE = 0x10000000;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
     private const uint ABM_GETSTATE = 4, ABM_GETTASKBARPOS = 5, ABM_GETAUTOHIDEBAREX = 0x0B;
     private const long ABS_AUTOHIDE = 1;
@@ -119,6 +146,10 @@ public static class WindowStyling
     [StructLayout(LayoutKind.Sequential)]
     private struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage, uEdge; public RECT rc; public IntPtr lParam; }
 
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
+    [DllImport("user32.dll", EntryPoint = "DefWindowProcW", CharSet = CharSet.Unicode)]
+    private static extern IntPtr DefWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
