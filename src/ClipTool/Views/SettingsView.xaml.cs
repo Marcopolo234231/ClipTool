@@ -234,29 +234,59 @@ public partial class SettingsView : UserControl
         }
     }
 
-    private void HotkeyBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    private KeyCapture? _keyCapture;
+
+    // Solange man im Feld ist: eigene Hotkeys loslassen und die Tasten abfangen, bevor OBS sie sieht
+    private void HotkeyBox_GotFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e)
     {
-        e.Handled = true;
-        var box = sender as TextBox ?? ScreenshotHotkeyBox;
-        var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
-        if (key is System.Windows.Input.Key.Delete or System.Windows.Input.Key.Back or System.Windows.Input.Key.Escape)
-        {
-            box.Text = "";
-            return;
-        }
-        // Nur Shift/Strg/Alt gedrückt → noch warten
-        if (key is System.Windows.Input.Key.LeftCtrl or System.Windows.Input.Key.RightCtrl
-            or System.Windows.Input.Key.LeftShift or System.Windows.Input.Key.RightShift
-            or System.Windows.Input.Key.LeftAlt or System.Windows.Input.Key.RightAlt
-            or System.Windows.Input.Key.LWin or System.Windows.Input.Key.RWin)
-            return;
-        box.Text = HotkeyManager.Format(System.Windows.Input.Keyboard.Modifiers, key);
-        SaveText.Text = "Speichern nicht vergessen.";
+        if (sender is not TextBox box) return;
+        App.Ctl.Hotkeys.Suspend();
+        _keyCapture?.Dispose();
+        _keyCapture = new KeyCapture(box, (mods, key) => SetHotkey(box, mods, key), () => LeaveHotkeyBox(box));
     }
 
-    // Solange man im Feld ist, den alten Hotkey loslassen, sonst kommt die Taste gar nicht im Feld an
-    private void HotkeyBox_GotFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => App.Ctl.Hotkeys.Suspend();
-    private void HotkeyBox_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => App.Ctl.Hotkeys.Apply();
+    private void HotkeyBox_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e)
+    {
+        _keyCapture?.Dispose();
+        _keyCapture = null;
+        App.Ctl.Hotkeys.Apply();
+        UpdateLiveInfo();
+    }
+
+    /// <summary>Kommt nur dran, wenn das Abfangen nicht ging (sonst sieht das Feld die Taste gar nicht).</summary>
+    private void HotkeyBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+        var mods = System.Windows.Input.Keyboard.Modifiers;
+        if (sender is not TextBox box || KeyCapture.IsPassThrough(mods, key)) return;
+        e.Handled = true;
+        SetHotkey(box, mods, key);
+    }
+
+    /// <summary>Taste ins Feld schreiben und gleich speichern.</summary>
+    private void SetHotkey(TextBox box, System.Windows.Input.ModifierKeys mods, System.Windows.Input.Key key)
+    {
+        bool clear = key is System.Windows.Input.Key.Delete or System.Windows.Input.Key.Back or System.Windows.Input.Key.Escape;
+        box.Text = clear ? "" : HotkeyManager.Format(mods, key);
+
+        var s = App.Ctl.Settings;
+        s.ScreenshotHotkey = ScreenshotHotkeyBox.Text;
+        s.RecordHotkey = RecordHotkeyBox.Text;
+        s.RecordPauseHotkey = RecordPauseHotkeyBox.Text;
+        s.ClipHotkey = ClipHotkeyBox.Text;
+        s.ReplayHotkey = ReplayHotkeyBox.Text;
+        App.Ctl.SaveHotkeys();
+        SaveText.Text = clear ? "Taste entfernt ✓" : "Taste gespeichert ✓";
+    }
+
+    /// <summary>Nach dem Loslassen das Feld verlassen, damit die neue Taste sofort funktioniert.</summary>
+    private static void LeaveHotkeyBox(TextBox box)
+    {
+        if (!box.IsKeyboardFocused) return;
+        // Auch den gemerkten Fokus löschen, sonst springt er beim nächsten Fensterwechsel wieder ins Feld
+        System.Windows.Input.FocusManager.SetFocusedElement(System.Windows.Input.FocusManager.GetFocusScope(box), null);
+        System.Windows.Input.Keyboard.ClearFocus();
+    }
 
     private async void TrackNamesFromObs_Click(object sender, RoutedEventArgs e)
     {
