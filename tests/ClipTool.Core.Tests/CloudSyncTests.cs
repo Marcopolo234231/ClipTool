@@ -210,6 +210,59 @@ public class CloudSyncTests
         Assert.False(_lib.GetMeta(da)!.Offloaded);
     }
 
+    private CloudSync Sync() => new(_lib, f => _drive(f));
+
+    [Fact]
+    public async Task Teilen_legt_nur_diesen_Clip_in_den_freigegebenen_Ordner()
+    {
+        var a = AddClip("a.mp4", ageDays: 1, game: "Valorant");
+        AddClip("b.mp4", ageDays: 1);
+        await Run();
+        Assert.Equal("https://drive.google.com/file/d/1AbC/view", await Sync().ShareAsync(a, _cloud));
+        Assert.Equal("a.mp4", Path.GetFileName(Assert.Single(Directory.GetFiles(CloudSync.ShareFolder(_cloud)))));
+        Assert.True(File.Exists(Path.Combine(_cloud, "b.mp4")));
+
+        // Umbenannt auf dem PC → bleibt geteilt
+        var neu = _lib.Rename(_lib.CreateInfo(a), "Ace");
+        await Run();
+        Assert.Equal("Ace.mp4", Path.GetFileName(Assert.Single(Directory.GetFiles(CloudSync.ShareFolder(_cloud)))));
+
+        await Sync().UnshareAsync(neu, _clips, _cloud);
+        Assert.Empty(Directory.GetFiles(CloudSync.ShareFolder(_cloud)));
+        Assert.True(File.Exists(Path.Combine(_cloud, "Ace.mp4")));
+        Assert.False(_lib.GetMeta(neu)!.CloudShared);
+    }
+
+    [Fact]
+    public async Task Ausgelagerter_Clip_laesst_sich_teilen_und_zuruecknehmen()
+    {
+        AddClip("a.mp4", ageDays: 8, game: "Valorant");
+        await Run();
+        var before = Assert.Single(_lib.ScanOffloaded(_cloud));
+        File.WriteAllText(before.ThumbnailPath, "bild");
+        await Sync().ShareAsync(before.Path, _cloud);
+        var shared = Assert.Single(_lib.ScanOffloaded(_cloud));
+        Assert.Equal(Path.Combine(CloudSync.ShareFolder(_cloud), "a.mp4"), shared.Path);
+        Assert.Equal("Valorant", shared.Game);
+        Assert.True(File.Exists(shared.ThumbnailPath));
+        await Sync().UnshareAsync(shared.Path, _clips, _cloud);
+        Assert.Equal(Path.Combine(_cloud, "Valorant", "a.mp4"), Assert.Single(_lib.ScanOffloaded(_cloud)).Path);
+    }
+
+    [Theory]
+    [InlineData(false, "local-1")]
+    [InlineData(false, "1AbC")]
+    [InlineData(true, "local-1")]
+    [InlineData(true, "a/b?c")]
+    public async Task Teilen_erst_wenn_der_Upload_fertig_ist(bool committed, string id)
+    {
+        var a = AddClip("a.mp4", ageDays: 1);
+        await Run();
+        _drive = f => new UploadState(committed, id, Md5(f));
+        await Assert.ThrowsAsync<IOException>(() => Sync().ShareAsync(a, _cloud));
+        Assert.True(File.Exists(Path.Combine(_cloud, "a.mp4")));
+    }
+
     [Fact]
     public void Ordner_duerfen_nicht_ineinander_liegen()
     {

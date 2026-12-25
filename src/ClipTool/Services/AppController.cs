@@ -109,6 +109,12 @@ public sealed class AppController : ObservableObject
         Hotkeys.Apply();
     }
 
+    /// <summary>Clip bei Google in den Ordner „Geteilt“ legen und den Link holen.</summary>
+    public Task<string> ShareClipAsync(string path) => _cloud.ShareAsync(path, Settings.CloudFolder);
+
+    /// <summary>Clip bei Google wieder privat machen.</summary>
+    public Task UnshareClipAsync(string path) => _cloud.UnshareAsync(path, ClipFolder, Settings.CloudFolder);
+
     /// <summary>Neue Clips zu Google Drive kopieren und alte, sicher hochgeladene vom PC löschen.</summary>
     public async Task SyncCloudAsync()
     {

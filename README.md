@@ -58,6 +58,8 @@ ClipTool kann neue Clips zu Google Drive hochladen und nach einer Woche vom PC l
 
 Vom PC gelöscht wird ein Clip nur, wenn Google Drive den Upload bestätigt hat und die Prüfsumme stimmt, und zwar ohne Papierkorb. Kann ClipTool das nicht erkennen, bleibt der Clip liegen. Exporte und Screenshots werden nicht hochgeladen.
 
+**Clip per Link teilen:** Rechtsklick auf einen hochgeladenen Clip → „Link kopieren (Google Drive)“. Beim ersten Mal musst du den Ordner „Geteilt“ bei Google für „Jeder mit dem Link“ freigeben, ClipTool öffnet ihn dafür im Browser. Nur Clips, die du so teilst, kommen in diesen Ordner. „Nicht mehr teilen“ holt einen Clip wieder heraus.
+
 ### Eigener Name und eigenes Bild in Discord
 
 Statt „Spielt ClipTool“ kann dort auch dein eigener Name mit deinem Bild stehen:

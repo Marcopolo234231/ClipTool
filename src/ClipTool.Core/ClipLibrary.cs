@@ -34,6 +34,8 @@ public class ClipMeta
     public DateTime CloudStamp { get; set; }
     /// <summary>Upload ist bestätigt, die Datei auf dem PC wird gerade gelöscht.</summary>
     public bool CloudDeleting { get; set; }
+    /// <summary>Liegt im freigegebenen Ordner „Geteilt“ (siehe CloudSync.ShareAsync).</summary>
+    public bool CloudShared { get; set; }
     /// <summary>Clip liegt nur noch bei Google. Der Eintrag gehört dann zum Pfad im Google-Drive-Ordner.</summary>
     public bool Offloaded { get; set; }
 }
@@ -186,6 +188,22 @@ public class ClipLibrary
         }
         MoveThumbs(thumbs);
         return thumbs.Count > 0;
+    }
+
+    /// <summary>Ein ausgelagerter Clip wurde im Google-Drive-Ordner verschoben → Eintrag und Vorschaubild mitnehmen.</summary>
+    internal void MoveOffloaded(string oldPath, string newPath, Action<ClipMeta> change)
+    {
+        long size;
+        lock (_lock)
+        {
+            if (!_meta.Remove(oldPath, out var m)) return;
+            m.CloudPath = newPath;
+            change(m);
+            _meta[newPath] = m;
+            size = m.FileSize;
+            Save();
+        }
+        MoveThumbs(new() { (ThumbPathFor(oldPath, size), ThumbPathFor(newPath, size)) });
     }
 
     /// <summary>Google Drive hat einen anderen Laufwerksbuchstaben → alle gemerkten Pfade anpassen.</summary>
