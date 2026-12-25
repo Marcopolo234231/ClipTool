@@ -88,7 +88,7 @@
             </Border>
 
             <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,14,0,0"
-                       Text="Gezählt wird nur die Zeit, in der ein Spiel im Vordergrund ist, nicht wie lange ClipTool offen war. Clip-bereit heisst, dass dabei auch der Replay-Puffer lief. ClipTool muss dafür im Hintergrund laufen. Ein Programm zählt als Spiel, wenn es im Vordergrund im Vollbild läuft oder aus einem Spiele-Ordner kommt (Steam, Epic, Riot, Roblox …). Remotedesktop, Browser und Windows-Programme zählen nicht. Was falsch erkannt wird, kannst du mit Rechtsklick hier löschen oder in den Einstellungen bei „Spielerkennung“ korrigieren. Alles wird nur lokal gespeichert."/>
+                       Text="Gezählt wird nur die Zeit, in der ein Spiel im Vordergrund ist, nicht wie lange ClipTool offen war. Clip-bereit heisst, dass dabei auch der Replay-Puffer lief. ClipTool muss dafür im Hintergrund laufen. Ein Programm zählt als Spiel, wenn es im Vordergrund im Vollbild läuft oder aus einem Spiele-Ordner kommt (Steam, Epic, Riot, Roblox …). Remotedesktop, Browser und Windows-Programme zählen nicht. Was falsch erkannt wird, kannst du mit Rechtsklick hier löschen oder in den Einstellungen bei „Spielerkennung“ korrigieren. Alles bleibt auf deinem PC, ausser du schaltest in den Einstellungen den Abgleich über dein Google Drive ein. Dann zählt der Recap alle deine PCs zusammen."/>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

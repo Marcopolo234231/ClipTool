@@ -63,7 +63,7 @@ public partial class RecapView : UserControl
         if (Dialog.Show($"„{row.DisplayName}“ aus dem Recap löschen?", "Recap", MessageBoxButton.YesNo,
                 MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
-        App.Ctl.Stats.RemoveGame(row.Name);
+        App.Ctl.RemoveGameFromRecap(row.Name);
         // "Ohne Spiel" sind Clips ohne erkanntes Spiel, da gibt es kein Programm zum Ausschliessen
         if (never && !row.IsUnknown)
         {

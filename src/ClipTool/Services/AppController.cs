@@ -26,6 +26,12 @@ public sealed class AppController : ObservableObject
     private readonly DispatcherTimer _cloudTimer;
     /// <summary>Stand der Google-Drive-Ablage für die Einstellungen (leer = noch nicht gelaufen).</summary>
     public string CloudStatusText { get; private set; } = "";
+    private readonly ProfileSync _profileSync;
+    private readonly DispatcherTimer _profileTimer;
+    /// <summary>Stand vom Profil-Abgleich für die Einstellungen (leer = noch nicht gelaufen).</summary>
+    public string ProfileSyncText { get; private set; } = "";
+    /// <summary>Vom Abgleich kamen neue Werte von einem anderen PC, offene Seiten sollen sie zeigen.</summary>
+    public event Action? ProfileSynced;
     /// <summary>Globale Tastenkombinationen (Clip, Aufnahme, Screenshot …).</summary>
     public HotkeyCenter Hotkeys { get; }
     private DateTime _lastTick = DateTime.Now;
@@ -102,8 +108,16 @@ public sealed class AppController : ObservableObject
             },
         };
         _cloudTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-        _cloudTimer.Tick += (_, _) => _ = SyncCloudAsync();
+        _cloudTimer.Tick += (_, _) => { _ = SyncCloudAsync(); _ = SyncProfileAsync(); };
         _cloudTimer.Start();
+
+        _profileSync = new ProfileSync(Stats);
+        if (!Settings.ProfileSyncEnabled) _profileSync.Leave();
+        // Kurz nach dem Start und nach jeder Änderung. Das Warten fasst mehrere schnelle Änderungen zusammen.
+        _profileTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _profileTimer.Tick += (_, _) => { _profileTimer.Stop(); _ = SyncProfileAsync(); };
+        SettingsChanged += () => { _profileTimer.Stop(); _profileTimer.Start(); };
+        _profileTimer.Start();
 
         ClipLibrary.CleanupAudioCache();
         Hotkeys.Apply();
@@ -148,6 +162,58 @@ public sealed class AppController : ObservableObject
             Log.Write("Google Drive: " + ex);
         }
     }
+
+    /// <summary>Profil, Einstellungen und Spielzeit mit den anderen PCs abgleichen.</summary>
+    private async Task SyncProfileAsync()
+    {
+        if (_shuttingDown) return;
+        if (!Settings.ProfileSyncEnabled)
+        {
+            _profileSync.Leave();
+            ProfileSyncText = "";
+            return;
+        }
+        try
+        {
+            var before = SyncedSettings.Read(Settings);
+            var cloudFolder = Settings.CloudFolder;
+            var text = await Task.Run(() => _profileSync.RunAsync(ProfileFolder(cloudFolder), before,
+                changes => Application.Current.Dispatcher.InvokeAsync(() => ApplySynced(changes, before)).Task));
+            if (text != null) ProfileSyncText = text;
+        }
+        catch (Exception ex)
+        {
+            if (_shuttingDown) return;
+            ProfileSyncText = "Abgleich ging nicht: " + ex.Message;
+            Log.Write("Profil-Abgleich: " + ex);
+        }
+    }
+
+    private static string? ProfileFolder(string cloudFolder)
+        => GoogleDrive.FindMyDrive(cloudFolder) is { } drive ? ProfileSync.FolderIn(drive) : null;
+
+    /// <summary>Ob der Abgleich möglich ist, und das Profil im Drive-Ordner, falls schon eines da ist.</summary>
+    public Task<(bool DriveFound, (string DeviceName, string ProfileName, DateTime SavedAt)? Existing)> CheckProfileSyncAsync(string cloudFolder)
+        => Task.Run(() => ProfileFolder(cloudFolder) is { } folder ? (true, _profileSync.FindExisting(folder)) : (false, null));
+
+    /// <summary>Beim Einschalten die Einstellungen von diesem PC behalten und an die anderen weitergeben.</summary>
+    public void KeepMineOnProfileJoin() => _profileSync.KeepMineOnJoin();
+
+    private void ApplySynced(IReadOnlyDictionary<string, string> changes, IReadOnlyDictionary<string, string> before)
+    {
+        if (_shuttingDown || !Settings.ProfileSyncEnabled) return;
+        var now = SyncedSettings.Read(Settings);
+        foreach (var (key, json) in changes)
+            // Hier gerade eben selbst geändert → das ist neuer und geht beim nächsten Durchgang an die anderen
+            if (now[key] == before[key]) SyncedSettings.TrySet(Settings, key, json);
+        if (SaveProfile() is { } problem) Log.Write("Profil-Abgleich, Verknüpfungen: " + problem);
+        Hotkeys.Refresh();
+        UpdateDiscord();
+        ProfileSynced?.Invoke();
+    }
+
+    /// <summary>Spiel aus dem Recap löschen (beim Abgleich auf allen PCs).</summary>
+    public void RemoveGameFromRecap(string name) => _profileSync.RemoveGame(name);
 
     private static void Ui(Action a) => Application.Current?.Dispatcher.BeginInvoke(a);
 
@@ -733,6 +799,10 @@ public sealed class AppController : ObservableObject
 
     public void SaveSettings(AppSettings s)
     {
+        // Der Abgleich kann Einstellungen von einem anderen PC übernehmen → den Stand von vorher aufheben
+        if (s.ProfileSyncEnabled && !Settings.ProfileSyncEnabled)
+            try { File.Copy(AppPaths.SettingsFile, Path.Combine(AppPaths.DataDir, "settings-vor-abgleich.json"), true); }
+            catch (Exception ex) { Log.Write("Sicherung vor dem Abgleich: " + ex.Message); }
         Settings = s;
         Settings.Save();
         Autostart.Apply(Settings.StartWithWindows);
@@ -796,10 +866,19 @@ public sealed class AppController : ObservableObject
         _shuttingDown = true;
         _tick.Stop();
         _cloudTimer.Stop();
+        _profileTimer.Stop();
         Hotkeys.Dispose();
         _discord?.Dispose();
         _discord = null;
         Stats.Save();
+        if (Settings.ProfileSyncEnabled)
+        {
+            // Spielzeit von heute noch mitgeben, aber das Beenden nicht aufhalten, wenn Google Drive hängt
+            var current = SyncedSettings.Read(Settings);
+            var cloudFolder = Settings.CloudFolder;
+            try { Task.Run(() => _profileSync.RunAsync(ProfileFolder(cloudFolder), current, null)).Wait(3000); }
+            catch (Exception ex) { Log.Write("Profil-Abgleich beim Beenden: " + ex.GetBaseException().Message); }
+        }
         if (Settings.StopReplayBufferOnExit && !keepReplay && Obs.IsConnected)
         {
             try { Obs.StopReplayBufferAsync().Wait(2000); } catch { }
