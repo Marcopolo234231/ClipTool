@@ -35,7 +35,7 @@ Danach öffnet ClipTool OBS automatisch im Hintergrund und startet den Replay-Pu
 
 ## Was ClipTool kann
 
-- **Hintergrund:** Läuft im Tray (unten rechts). Das X versteckt nur das Fenster, Beenden und „Neu starten“ gehen per Rechtsklick auf das Symbol, neu starten auch mit dem Knopf neben „Einstellungen“. Optional startet es mit Windows.
+- **Hintergrund:** Läuft im Tray (unten rechts). Das X versteckt nur das Fenster, Beenden und „Neu starten“ gehen per Rechtsklick auf das Symbol, neu starten auch mit dem Knopf neben „Einstellungen“. Optional startet es mit Windows. Beim Beenden schliesst ClipTool auch OBS (abschaltbar unter Einstellungen → OBS). Läuft noch eine Aufnahme oder ein Stream, fragt es zuerst.
 - **Popup:** Wenn du einen Clip speicherst, erscheint oben links „Clip gespeichert“ mit dem Spielnamen. Das Popup ist für Aufnahmen unsichtbar, landet also nicht im nächsten Clip. Bei Spielen im exklusiven Vollbild kann Windows keine Popups zeigen, darum dort „Randlos“ einstellen.
 - **Bibliothek:** Clips mit Vorschaubild, Spiel, Datum, Länge und Anzahl Spuren. Filter nach Spiel, Sammlung oder Favoriten. Rechtsklick: Bearbeiten, Umbenennen, Favorit, Sammlungen, Für Discord kopieren, In den Papierkorb.
 - **Highlight-Video:** In der Bibliothek mehrere Clips auswählen und „Zusammenfügen“. Reihenfolge mit Pfeilen ändern, auf Wunsch weiche Übergänge (0.5 s). Der Ton kommt mit.

@@ -279,6 +279,7 @@ public partial class App : Application
     /// <summary>ClipTool schliessen und gleich wieder öffnen. OBS läuft dabei weiter, auch eine Aufnahme.</summary>
     public void RestartApp()
     {
+        if (_quitting) return;
         if (_main?.IsExporting == true || Windows.OfType<MergeWindow>().Any(w => w.IsBusy))
         {
             Dialog.Show("Es läuft noch ein Export. Warte, bis er fertig ist, und starte dann neu.", "Neu starten",
@@ -301,6 +302,42 @@ public partial class App : Application
         }
         Log.Write("Neustart");
         ExitApp(restarting: true);
+    }
+
+    private bool _quitting;
+
+    /// <summary>ClipTool ganz beenden (Tray → Beenden). Schliesst auf Wunsch auch OBS, aber nie ungefragt eine Aufnahme.</summary>
+    public async void QuitApp()
+    {
+        if (_quitting || IsExiting) return;
+        _quitting = true;
+        try
+        {
+            if (Ctl.Settings.CloseObsOnExit && ObsLauncher.IsRunning())
+            {
+                var (recording, streaming) = await Ctl.GetObsOutputsAsync();
+                var answer = MessageBoxResult.Yes;
+                if (recording || streaming)
+                {
+                    var what = recording && streaming ? "eine Aufnahme und ein Stream" : recording ? "eine Aufnahme" : "ein Stream";
+                    answer = Dialog.Show(
+                        $"In OBS läuft noch {what}.\n\n" +
+                        $"Ja = {(recording ? "stoppen, Aufnahme speichern" : "stoppen")} und OBS schliessen\n" +
+                        "Nein = nur ClipTool beenden, OBS läuft weiter\nAbbrechen = nichts beenden",
+                        "ClipTool – Beenden", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No);
+                }
+                if (answer == MessageBoxResult.Cancel) return;
+                if (answer == MessageBoxResult.Yes && await Ctl.CloseObsAsync() is { } problem)
+                    Dialog.Show("OBS bleibt offen:\n" + problem, "ClipTool – Beenden", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Unklar, was in OBS läuft → lieber offen lassen
+            Log.Write("Beenden mit OBS: " + ex.Message);
+        }
+        finally { _quitting = false; }
+        ExitApp();
     }
 
     public void ExitApp(bool restarting = false)

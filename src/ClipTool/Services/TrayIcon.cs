@@ -40,7 +40,7 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add("Neu starten", null, (_, _) => app.RestartApp());
-        menu.Items.Add("Beenden", null, (_, _) => app.ExitApp());
+        menu.Items.Add("Beenden", null, (_, _) => app.QuitApp());
         menu.Opening += (_, _) =>
         {
             _replayItem.Text = App.Ctl.ReplayActive ? "Replay-Puffer stoppen" : "Replay-Puffer starten";
