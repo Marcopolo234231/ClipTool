@@ -755,7 +755,8 @@ public sealed class AppController : ObservableObject
         return shortcutProblem;
     }
 
-    public void Shutdown()
+    /// <param name="keepReplay">Beim Neustart den Replay-Puffer weiterlaufen lassen.</param>
+    public void Shutdown(bool keepReplay = false)
     {
         _shuttingDown = true;
         _tick.Stop();
@@ -764,7 +765,7 @@ public sealed class AppController : ObservableObject
         _discord?.Dispose();
         _discord = null;
         Stats.Save();
-        if (Settings.StopReplayBufferOnExit && Obs.IsConnected)
+        if (Settings.StopReplayBufferOnExit && !keepReplay && Obs.IsConnected)
         {
             try { Obs.StopReplayBufferAsync().Wait(2000); } catch { }
         }

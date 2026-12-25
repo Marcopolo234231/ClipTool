@@ -39,6 +39,7 @@ public sealed class TrayIcon : IDisposable
         _pauseItem = new WinForms.ToolStripMenuItem("Aufnahme pausieren", null, async (_, _) => await App.Ctl.ToggleRecordPauseAsync());
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add("Neu starten", null, (_, _) => app.RestartApp());
         menu.Items.Add("Beenden", null, (_, _) => app.ExitApp());
         menu.Opening += (_, _) =>
         {

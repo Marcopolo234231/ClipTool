@@ -18,6 +18,7 @@ public partial class App : Application
     private OverlayWindow? _overlay;
 
     private const string MutexName = "ClipTool_Marc_SingleInstance";
+    private const string RestartArg = "--restart";
     private const string ShowEventName = "ClipTool_Marc_ShowWindow";
 
     protected override void OnStartup(StartupEventArgs e)
@@ -26,6 +27,13 @@ public partial class App : Application
 
         // Nur einmal starten. Läuft ClipTool schon, wird einfach das offene Fenster gezeigt.
         _mutex = new Mutex(true, MutexName, out bool firstInstance);
+        // Neustart: Die alte App ist noch am Schliessen, kurz auf sie warten
+        bool restarted = e.Args.Contains(RestartArg);
+        if (!firstInstance && restarted)
+        {
+            try { firstInstance = _mutex.WaitOne(TimeSpan.FromSeconds(20)); }
+            catch (AbandonedMutexException) { firstInstance = true; }
+        }
         if (!firstInstance)
         {
             try { EventWaitHandle.OpenExisting(ShowEventName).Set(); } catch { }
@@ -88,7 +96,7 @@ public partial class App : Application
             _tray?.SetStatus(Ctl.RecordActive ? "Aufnahme läuft"
                 : Ctl.ReplayActive ? "Replay läuft" : Ctl.ObsStatus);
 
-        bool minimized = e.Args.Contains("--minimized") || Ctl.Settings.StartMinimized;
+        bool minimized = !restarted && (e.Args.Contains("--minimized") || Ctl.Settings.StartMinimized);
         _main = new MainWindow();
         if (!minimized) _main.Show();
         else _tray.ShowInfo(AppBranding.Name + " läuft", AppBranding.Name + " läuft im Hintergrund. Doppelklick auf das Symbol zum Öffnen.");
@@ -268,10 +276,37 @@ public partial class App : Application
     /// <summary>Wird gerade ein Clip im Editor gezeigt?</summary>
     public bool IsEditorVisible => _main is { IsVisible: true, ActiveEditor: not null };
 
-    public void ExitApp()
+    /// <summary>ClipTool schliessen und gleich wieder öffnen. OBS läuft dabei weiter, auch eine Aufnahme.</summary>
+    public void RestartApp()
+    {
+        if (_main?.IsExporting == true || Windows.OfType<MergeWindow>().Any(w => w.IsBusy))
+        {
+            Dialog.Show("Es läuft noch ein Export. Warte, bis er fertig ist, und starte dann neu.", "Neu starten",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (_main?.HasOpenClips == true &&
+            Dialog.Show("Im Editor sind noch Clips offen. Nicht exportierte Änderungen gehen beim Neustart verloren.\n\nTrotzdem neu starten?",
+                "Neu starten", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            var exe = Environment.ProcessPath ?? throw new InvalidOperationException("Pfad zur App unbekannt");
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "--no-update " + RestartArg) { UseShellExecute = false });
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Neustart: " + ex.Message);
+            Dialog.Show("Neu starten ging nicht: " + ex.Message, "Neu starten", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        Log.Write("Neustart");
+        ExitApp(restarting: true);
+    }
+
+    public void ExitApp(bool restarting = false)
     {
         IsExiting = true;
-        Ctl.Shutdown();
+        Ctl.Shutdown(keepReplay: restarting);
         _tray?.Dispose();
         _tray = null;
         foreach (var w in Windows.Cast<Window>().ToList()) w.Close();

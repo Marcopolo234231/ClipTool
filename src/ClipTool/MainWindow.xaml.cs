@@ -118,6 +118,11 @@ public partial class MainWindow : Window
     /// <summary>Ist dieser Clip als Tab offen?</summary>
     public bool IsClipOpen(string path) => _clipTabs.Keys.Any(e => string.Equals(e.ClipPath, path, StringComparison.OrdinalIgnoreCase));
 
+    public bool HasOpenClips => _clipTabs.Count > 0;
+    public bool IsExporting => _clipTabs.Keys.Any(e => e.IsExporting);
+
+    private void Restart_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).RestartApp();
+
     private void HomeTab_Click(object sender, RoutedEventArgs e) => SelectTab(null);
 
     /// <summary>Zeigt einen offenen Clip oder die Übersicht (null).</summary>
