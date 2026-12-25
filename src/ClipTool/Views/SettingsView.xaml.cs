@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -35,6 +36,47 @@ public partial class SettingsView : UserControl
             else _liveTimer.Stop();
         };
         LoadFrom(App.Ctl.Settings);
+        App.Ctl.ProfileSynced += OnProfileSynced;
+    }
+
+    // ---------- Änderungen von anderen PCs, während diese Seite offen ist ----------
+
+    /// <summary>Was die Felder direkt nach dem Laden enthielten.</summary>
+    private JsonObject _loaded = new();
+
+    private static JsonObject ToJson(AppSettings s) => JsonSerializer.SerializeToNode(s, JsonStore.Options)!.AsObject();
+
+    private void OnProfileSynced()
+    {
+        var form = ToJson(ReadForm());
+        var current = ToJson(App.Ctl.Settings);
+        bool editing = IsVisible && form.Any(p => !JsonNode.DeepEquals(p.Value, _loaded[p.Key]) && !JsonNode.DeepEquals(p.Value, current[p.Key]));
+        if (!editing) LoadFrom(App.Ctl.Settings);
+        else LoadHotkeys(App.Ctl.Settings); // werden sofort gespeichert, dürfen also nie veraltet sein
+    }
+
+    /// <summary>
+    /// Felder, die man hier nicht angefasst hat, vom aktuellen Stand nehmen. Sonst würde „Speichern“
+    /// zurückdrehen, was inzwischen von einem anderen PC oder aus OBS kam.
+    /// </summary>
+    private AppSettings KeepNewer(AppSettings s)
+    {
+        var form = ToJson(s);
+        var current = ToJson(App.Ctl.Settings);
+        foreach (var key in form.Select(p => p.Key).ToList())
+            if (JsonNode.DeepEquals(form[key], _loaded[key])) form[key] = current[key]?.DeepClone();
+        var result = form.Deserialize<AppSettings>(JsonStore.Options)!;
+        result.GameNames = new Dictionary<string, string>(result.GameNames, StringComparer.OrdinalIgnoreCase);
+        return result;
+    }
+
+    private void LoadHotkeys(AppSettings s)
+    {
+        ScreenshotHotkeyBox.Text = s.ScreenshotHotkey;
+        RecordHotkeyBox.Text = s.RecordHotkey;
+        RecordPauseHotkeyBox.Text = s.RecordPauseHotkey;
+        ClipHotkeyBox.Text = s.ClipHotkey;
+        ReplayHotkeyBox.Text = s.ReplayHotkey;
     }
 
     private void LoadFrom(AppSettings s)
@@ -57,6 +99,7 @@ public partial class SettingsView : UserControl
         CloudDeleteCheck.IsChecked = s.CloudDeleteLocal;
         CloudDaysBox.Text = s.CloudKeepDays.ToString();
         CloudOldCheck.IsChecked = s.CloudIncludeOld;
+        ProfileSyncCheck.IsChecked = s.ProfileSyncEnabled;
 
         for (int i = 0; i < 6; i++) _trackBoxes[i].Text = s.GetTrackName(i);
         FirstIsMixCheck.IsChecked = s.FirstTrackIsMix;
@@ -65,11 +108,7 @@ public partial class SettingsView : UserControl
         OverlayCheck.IsChecked = s.ShowOverlay;
         SoundCheck.IsChecked = s.PlaySoundOnSave;
         OpenEditorCheck.IsChecked = s.OpenEditorAfterClip;
-        ScreenshotHotkeyBox.Text = s.ScreenshotHotkey;
-        RecordHotkeyBox.Text = s.RecordHotkey;
-        RecordPauseHotkeyBox.Text = s.RecordPauseHotkey;
-        ClipHotkeyBox.Text = s.ClipHotkey;
-        ReplayHotkeyBox.Text = s.ReplayHotkey;
+        LoadHotkeys(s);
         DiscordMbBox.Text = s.DiscordLimitMB.ToString("0.#", CultureInfo.InvariantCulture);
         AutoDiscordCheck.IsChecked = s.AutoDiscordAfterClip;
         DiscordPresenceCheck.IsChecked = s.DiscordRichPresence;
@@ -94,6 +133,7 @@ public partial class SettingsView : UserControl
         NamesBox.Text = string.Join(Environment.NewLine, s.GameNames.Select(kv => $"{kv.Key} = {kv.Value}"));
 
         SaveText.Text = "";
+        _loaded = ToJson(ReadForm());
         UpdateLiveInfo();
     }
 
@@ -125,6 +165,7 @@ public partial class SettingsView : UserControl
         s.CloudKeepDays = int.TryParse(CloudDaysBox.Text.Trim(), out var days) && days is >= 0 and <= 3650 ? days : old.CloudKeepDays;
         s.CloudIncludeOld = CloudOldCheck.IsChecked == true;
         if (s.CloudEnabled && !old.CloudEnabled) s.CloudSince = DateTime.Now;
+        s.ProfileSyncEnabled = ProfileSyncCheck.IsChecked == true;
 
         s.TrackNames = _trackBoxes.Select((tb, i) => string.IsNullOrWhiteSpace(tb.Text) ? $"Spur {i + 1}" : tb.Text.Trim()).ToList();
         s.FirstTrackIsMix = FirstIsMixCheck.IsChecked == true;
@@ -191,6 +232,9 @@ public partial class SettingsView : UserControl
         CloudInfo.Text = !App.Ctl.Settings.CloudEnabled ? "Ausgeschaltet."
             : App.Ctl.CloudStatusText is { Length: > 0 } cloud ? cloud : "Wird gleich geprüft …";
 
+        ProfileSyncInfo.Text = !App.Ctl.Settings.ProfileSyncEnabled ? "Ausgeschaltet."
+            : App.Ctl.ProfileSyncText is { Length: > 0 } sync ? sync : "Wird gleich abgeglichen …";
+
         ScreenshotHotkeyInfo.Text = App.Ctl.Hotkeys.Describe(HotkeyAction.Screenshot);
         RecordHotkeyInfo.Text = App.Ctl.Hotkeys.Describe(HotkeyAction.Record);
         RecordPauseHotkeyInfo.Text = App.Ctl.Hotkeys.Describe(HotkeyAction.RecordPause);
@@ -217,12 +261,37 @@ public partial class SettingsView : UserControl
         var old = App.Ctl.Settings;
         var s = ReadForm();
         if (!ConfirmCloud(old, s)) return;
+        if (s.ProfileSyncEnabled && !old.ProfileSyncEnabled && !await ConfirmProfileSyncAsync(s.CloudFolder)) return;
+        old = App.Ctl.Settings;
+        s = KeepNewer(s);
         CloudDaysBox.Text = s.CloudKeepDays.ToString();
         bool reconnect = s.WebSocketPort != old.WebSocketPort || s.WebSocketPassword != old.WebSocketPassword;
         App.Ctl.SaveSettings(s);
+        _loaded = ToJson(ReadForm());
         SaveText.Text = "Gespeichert ✓";
         UpdateLiveInfo();
         if (reconnect) await App.Ctl.ReconnectAsync();
+    }
+
+    /// <summary>Sucht Google Drive und fragt nach, welches Profil gilt, wenn dort schon eines liegt. false = nicht speichern.</summary>
+    private static async Task<bool> ConfirmProfileSyncAsync(string cloudFolder)
+    {
+        var (driveFound, existing) = await App.Ctl.CheckProfileSyncAsync(cloudFolder);
+        if (!driveFound)
+        {
+            Dialog.Show("Kein Google-Drive-Laufwerk gefunden. Installiere „Google Drive für den PC“ und melde dich an.",
+                "Mehrere PCs", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+        if (existing is not { } e) return true;
+        var answer = Dialog.Show($"In deinem Google Drive liegt schon das Profil „{e.ProfileName}“ vom PC „{e.DeviceName}“ " +
+                           $"(Stand {e.SavedAt.ToLocalTime():dd.MM.yyyy HH:mm}).\n\n" +
+                           "Ja = auf diesem PC übernehmen (Name, Bilder, Design, Hotkeys und die anderen gemeinsamen Einstellungen werden hier ersetzt)\n" +
+                           "Nein = die Einstellungen von diesem PC behalten, sie gelten dann überall\n" +
+                           "Abbrechen = nicht einschalten\n\nSpielzeiten werden in jedem Fall zusammengezählt.", "Mehrere PCs",
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
+        if (answer == MessageBoxResult.No) App.Ctl.KeepMineOnProfileJoin();
+        return answer is MessageBoxResult.Yes or MessageBoxResult.No;
     }
 
     /// <summary>Prüft den Google-Drive-Ordner und fragt nach, bevor alte Clips ausgelagert werden. false = nicht speichern.</summary>

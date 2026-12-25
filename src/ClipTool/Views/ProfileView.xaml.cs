@@ -13,11 +13,29 @@ public partial class ProfileView : UserControl
     public ProfileView()
     {
         InitializeComponent();
-        NameBox.Text = App.Ctl.Settings.Profile.Name;
+        ShowName();
         DataPathText.Text = AppPaths.DataDir;
         UpdateAvatar();
-        IsVisibleChanged += (_, _) => { if (IsVisible) UpdateStats(); };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible) return;
+            WhereText.Text = App.Ctl.Settings.ProfileSyncEnabled
+                ? "Dein Profil ist auf allen deinen PCs gleich, über dein Google Drive. Die Statistik zählt alle PCs zusammen."
+                : "Dein Profil gibt es nur auf diesem PC. Unter Einstellungen → „Mehrere PCs“ kannst du es über dein Google Drive mitnehmen.";
+            UpdateStats();
+        };
+        App.Ctl.ProfileSynced += () =>
+        {
+            // Einen angefangenen Namen nicht wegnehmen
+            if (NameBox.Text == _shownName) ShowName();
+            UpdateAvatar();
+            if (IsVisible) UpdateStats();
+        };
     }
+
+    private string _shownName = "";
+
+    private void ShowName() => NameBox.Text = _shownName = App.Ctl.Settings.Profile.Name;
 
     private void UpdateAvatar()
     {
@@ -102,6 +120,7 @@ public partial class ProfileView : UserControl
     {
         var p = App.Ctl.Settings.Profile;
         p.Name = NameBox.Text.Trim();
+        ShowName();
         App.Ctl.SaveProfile();
         UpdateAvatar();
         SavedText.Text = "Gespeichert ✓";

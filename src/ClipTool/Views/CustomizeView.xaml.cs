@@ -26,7 +26,18 @@ public partial class CustomizeView : UserControl
         DesktopShortcutCheck.IsChecked = p.DesktopShortcut;
         UpdateDesign();
         UpdateAppIcon();
+        _shownAppName = p.AppName;
+        App.Ctl.ProfileSynced += () =>
+        {
+            // Einen angefangenen Namen nicht wegnehmen
+            if (AppNameBox.Text == _shownAppName) AppNameBox.Text = App.Ctl.Settings.Profile.AppName;
+            _shownAppName = App.Ctl.Settings.Profile.AppName;
+            UpdateDesign();
+            UpdateAppIcon();
+        };
     }
+
+    private string _shownAppName;
 
     // ---------- Design ----------
 
@@ -248,7 +259,7 @@ public partial class CustomizeView : UserControl
     {
         var p = App.Ctl.Settings.Profile;
         p.AppName = UserProfile.CleanAppName(AppNameBox.Text);
-        AppNameBox.Text = p.AppName;
+        AppNameBox.Text = _shownAppName = p.AppName;
         AppSavedText.Text = App.Ctl.SaveProfile() ?? "Gespeichert ✓";
     }
 

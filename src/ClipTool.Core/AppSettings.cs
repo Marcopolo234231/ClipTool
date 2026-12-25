@@ -41,6 +41,8 @@ public class AppSettings
 
     /// <summary>Der Ordner „Geteilt“ wurde bei Google schon für alle mit dem Link freigegeben (sagt der Nutzer).</summary>
     public bool CloudShareReady { get; set; } = false;
+    /// <summary>Profil, Einstellungen und Spielzeit mit den anderen PCs abgleichen (siehe ProfileSync).</summary>
+    public bool ProfileSyncEnabled { get; set; } = false;
 
     // ---------- Spuren ----------
     /// <summary>Namen der Tonspuren 1–6, so wie du sie in OBS zugeteilt hast.</summary>
@@ -168,7 +170,7 @@ public class AppSettings
     public void Save() => JsonStore.Save(AppPaths.SettingsFile, this);
 }
 
-/// <summary>Lokales Profil (kein Konto, nichts im Internet).</summary>
+/// <summary>Lokales Profil (kein Konto; nur mit eingeschaltetem Abgleich auch in deinem Google Drive).</summary>
 public class UserProfile
 {
     public string Name { get; set; } = Environment.UserName;

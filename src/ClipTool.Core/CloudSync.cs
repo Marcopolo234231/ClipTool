@@ -98,6 +98,17 @@ public static class GoogleDrive
         => DriveRoots().SelectMany(root => MyDriveNames.Select(n => Path.Combine(root, n)))
             .Where(Directory.Exists).Select(d => Path.Combine(d, "ClipTool")).FirstOrDefault();
 
+    /// <summary>
+    /// „Meine Ablage“ selbst. Liegt der Clip-Ordner schon in einer, dann diese (bei mehreren Google-Konten wichtig).
+    /// null = Google Drive läuft nicht.
+    /// </summary>
+    public static string? FindMyDrive(string? cloudFolder = null)
+    {
+        for (var dir = cloudFolder; !string.IsNullOrWhiteSpace(dir); dir = Path.GetDirectoryName(dir))
+            if (MyDriveNames.Contains(Path.GetFileName(dir)) && Directory.Exists(dir)) return dir;
+        return DriveRoots().SelectMany(root => MyDriveNames.Select(n => Path.Combine(root, n))).FirstOrDefault(Directory.Exists);
+    }
+
     /// <summary>Google Drive hat einen anderen Laufwerksbuchstaben bekommen → derselbe Ordner dort. null = nicht gefunden.</summary>
     public static string? FindMoved(string folder)
     {

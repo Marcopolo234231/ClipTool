@@ -78,6 +78,12 @@ public sealed class HotkeyCenter : IDisposable
         foreach (var s in _slots) s.Manager?.Unregister();
     }
 
+    /// <summary>Geänderte Tasten übernehmen, ausser man wählt gerade eine neue (dann passiert es danach).</summary>
+    public void Refresh()
+    {
+        if (!_suspended) Apply();
+    }
+
     /// <summary>Alle Hotkeys (neu) registrieren.</summary>
     public void Apply()
     {

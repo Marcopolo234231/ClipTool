@@ -10,7 +10,7 @@
 
         <StackPanel Margin="0,0,0,8">
             <TextBlock Text="Einstellungen" Style="{StaticResource H1}"/>
-            <TextBlock Text="Wird als settings.json gespeichert, nur auf diesem PC." Style="{StaticResource SubText}" Margin="0,4,0,0"/>
+            <TextBlock Text="Wird auf diesem PC als settings.json gespeichert." Style="{StaticResource SubText}" Margin="0,4,0,0"/>
         </StackPanel>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -116,6 +116,19 @@
                                    Text="So geht es: 1. „Google Drive für den PC“ installieren und anmelden. 2. Dort in den Einstellungen „Dateien streamen“ wählen. 3. Hier „Suchen“ drücken, einschalten und speichern. Ausgelagerte Clips bleiben mit einer Wolke in der Bibliothek und starten etwas langsamer."/>
                         <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,8,0,0"
                                    Text="Damit Discord nicht laggt: In Google Drive unter Einstellungen → Erweiterte Einstellungen die Upload-Rate begrenzen. Für die halbe Leitung rechnest du deinen Upload in Mbit/s mal 62,5, bei 40 Mbit/s also 2500 KB/s."/>
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== Mehrere PCs ===== -->
+                <TextBlock Text="Mehrere PCs" Style="{StaticResource H2}"/>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <CheckBox x:Name="ProfileSyncCheck" Content="Profil über Google Drive auf allen meinen PCs gleich halten"/>
+                        <TextBlock x:Name="ProfileSyncInfo" Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="24,4,0,8"/>
+                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap"
+                                   Text="Überall gleich sind Name, Bilder, Design, Hotkeys, Popup, Discord, Logo, Editor-Vorgaben und Spielerkennung. Spielzeit und Anzahl Clips werden im Recap zusammengezählt. Zu diesem PC gehören weiterhin Ordner, OBS mit Passwort, Tonspuren, Autostart und Verknüpfungen."/>
+                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Text="So geht es: Auf jedem PC „Google Drive für den PC“ mit demselben Google-Konto anmelden und hier einschalten, zuerst auf dem PC mit dem richtigen Profil. Die Daten liegen in deinem Drive im Ordner „ClipTool-Profil“. Clips werden damit nicht hochgeladen, das ist die Einstellung oben."/>
                     </StackPanel>
                 </Border>
 

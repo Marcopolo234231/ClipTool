@@ -4,7 +4,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="760" HorizontalAlignment="Left">
             <TextBlock Text="Profil" Style="{StaticResource H1}"/>
-            <TextBlock Text="Dein Profil gibt es nur auf diesem PC. Kein Konto, kein Internet." Style="{StaticResource SubText}" Margin="0,4,0,16"/>
+            <TextBlock x:Name="WhereText" TextWrapping="Wrap" Style="{StaticResource SubText}" Margin="0,4,0,16"/>
 
             <Border Style="{StaticResource Card}" Padding="20">
                 <Grid>

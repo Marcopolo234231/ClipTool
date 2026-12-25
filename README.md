@@ -44,7 +44,7 @@ Danach öffnet ClipTool OBS automatisch im Hintergrund und startet den Replay-Pu
 - **Screenshots:** Per Hotkey (Standard F9), OBS speichert ein Bild der aktuellen Szene.
 - **Hotkeys und Knöpfe:** Clip speichern, Screenshot, Aufnahme starten/stoppen, Aufnahme pausieren und Replay-Puffer ein/aus gehen per Knopf links, im Tray-Menü oder mit einer eigenen Taste. ClipTool liest dafür die Hotkeys aus deinem OBS-Profil (nur lesen) und überlässt OBS die Tasten, die dort schon dasselbe machen.
 - **Recap:** Wie lange du welches Spiel gespielt hast und wie viele Clips du gemacht hast. Gezählt wird nur die Zeit, in der ein Spiel im Vordergrund ist, nicht wie lange ClipTool offen war.
-- **Profil:** Name, Profilbild und Statistik, nur lokal.
+- **Profil:** Name, Profilbild und Statistik, nur lokal oder auf Wunsch über Google Drive auf allen deinen PCs.
 - **Anpassen:** Eigener Menüpunkt für das Aussehen: sechs Farbschemas (auch ein helles), eigene Hintergrund- und Akzentfarbe, eigener App-Name, eigenes App-Bild und Verknüpfungen. Farben ändern sich sofort.
 - **Discord-Status (Rich Presence):** In deinem Discord-Profil steht „Spielt ClipTool“ und darunter z.B. „Nimmt auf · Valorant“, „Schneidet Clips im Editor“ oder „Spielt Valorant · Replay-Puffer aktiv“. Läuft nur über die Discord-App auf deinem PC, ohne Server. Wenn kein Spiel offen ist, kann dort auch ein eigener Text stehen (z.B. „Chillt“). Alles unter Einstellungen → Screenshot und Discord.
 
@@ -59,6 +59,20 @@ ClipTool kann neue Clips zu Google Drive hochladen und nach einer Woche vom PC l
 Vom PC gelöscht wird ein Clip nur, wenn Google Drive den Upload bestätigt hat und die Prüfsumme stimmt, und zwar ohne Papierkorb. Kann ClipTool das nicht erkennen, bleibt der Clip liegen. Exporte und Screenshots werden nicht hochgeladen.
 
 **Clip per Link teilen:** Rechtsklick auf einen hochgeladenen Clip → „Link kopieren (Google Drive)“. Beim ersten Mal musst du den Ordner „Geteilt“ bei Google für „Jeder mit dem Link“ freigeben, ClipTool öffnet ihn dafür im Browser. Nur Clips, die du so teilst, kommen in diesen Ordner. „Nicht mehr teilen“ holt einen Clip wieder heraus.
+
+### Dasselbe Profil auf mehreren PCs
+
+ClipTool kann dein Profil über dein eigenes Google Drive auf allen PCs gleich halten. Standardmässig ist das aus.
+
+1. Auf jedem PC [Google Drive für den PC](https://support.google.com/drive/answer/10838124) mit demselben Google-Konto anmelden
+2. In ClipTool unter Einstellungen → „Mehrere PCs“ einschalten und speichern, zuerst auf dem PC mit dem richtigen Profil
+3. Auf den anderen PCs dasselbe machen. ClipTool findet das Profil und fragt, welches gelten soll
+
+- **Überall gleich:** Name, Bilder, Design, Hotkeys, Popup, Discord, Logo, Editor-Vorgaben und Spielerkennung. Es gilt immer die letzte Änderung
+- **Zusammengezählt:** Spielzeit und Anzahl Clips im Recap, auch wenn ClipTool auf zwei PCs gleichzeitig läuft
+- **Pro PC getrennt:** Ordner, OBS (das WebSocket-Passwort kommt nie zu Google), Tonspuren, Autostart, Verknüpfungen und die Clips selbst
+
+Die Daten liegen in deinem Drive im Ordner `ClipTool-Profil`. Die Einstellungen von vorher hebt jeder PC als `settings-vor-abgleich.json` in `%AppData%\ClipTool` auf.
 
 ### Eigener Name und eigenes Bild in Discord
 
