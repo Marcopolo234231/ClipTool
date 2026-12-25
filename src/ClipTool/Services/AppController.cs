@@ -774,18 +774,7 @@ public sealed class AppController : ObservableObject
         _closingObs = true;
         try
         {
-            if (Obs.IsConnected)
-            {
-                // Erst alles stoppen und warten, bis OBS fertig geschrieben hat
-                await StopOutputAsync(async () => (await Obs.GetRecordStatusAsync()).Active, Obs.StopRecordAsync, "Die Aufnahme");
-                await StopOutputAsync(Obs.GetStreamActiveAsync, Obs.StopStreamAsync, "Der Stream");
-                bool replay = false;
-                try { replay = await Obs.GetReplayBufferActiveAsync(); }
-                catch (ObsException) { } // Replay-Puffer ist in OBS nicht eingerichtet
-                if (replay) await StopOutputAsync(Obs.GetReplayBufferActiveAsync, Obs.StopReplayBufferAsync, "Der Replay-Puffer");
-            }
-
-            if (!ObsLauncher.RequestClose())
+            if (!await ObsLauncher.StopAndRequestCloseAsync(Obs))
                 return ObsLauncher.IsRunning() ? "OBS nimmt den Befehl zum Schliessen nicht an. Läuft es als Administrator?" : null;
 
             bool closed = await ObsLauncher.WaitForExitAsync(TimeSpan.FromSeconds(10));
@@ -799,19 +788,6 @@ public sealed class AppController : ObservableObject
             return ex.Message;
         }
         finally { _closingObs = false; }
-    }
-
-    private static async Task StopOutputAsync(Func<Task<bool>> isActive, Func<Task> stop, string name)
-    {
-        if (!await isActive()) return;
-        try { await stop(); }
-        catch (ObsException ex) when (ex.Code == 501) { } // hat inzwischen selbst gestoppt
-        var until = DateTime.UtcNow.AddSeconds(30);
-        while (await isActive())
-        {
-            if (DateTime.UtcNow >= until) throw new ObsException(name + " liess sich nicht stoppen.");
-            await Task.Delay(200);
-        }
     }
 
     /// <param name="keepReplay">Beim Neustart den Replay-Puffer weiterlaufen lassen.</param>
