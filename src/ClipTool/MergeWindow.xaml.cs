@@ -25,6 +25,7 @@ public partial class MergeWindow : Window
     private const double FadeSeconds = 0.5;
     private readonly ObservableCollection<MergeItem> _items = new();
     private bool _busy;
+    public bool IsBusy => _busy;
     private string? _lastOutput;
     private CancellationTokenSource? _cts;
 
