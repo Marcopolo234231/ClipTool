@@ -36,7 +36,7 @@ try {
   Start-Pc b
   Nav 'Einstellungen'
   $c = ById 'ProfileSyncCheck'
-  $c.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() 2>$null
+  $c.SetFocus(); Start-Sleep 1
   $c.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
   Click 'Speichern'; Start-Sleep 3
   Shot 'dialog'
