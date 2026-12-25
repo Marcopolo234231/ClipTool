@@ -120,6 +120,8 @@
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE767;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="White" VerticalAlignment="Center"/>
                                                 <TextBlock Text="{Binding TracksText}" FontSize="11" Foreground="White" Margin="4,0,0,0"/>
+                                                <TextBlock Text="&#xE753;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="White" VerticalAlignment="Center"
+                                                           Margin="8,0,0,0" Visibility="{Binding CloudVisibility}" ToolTip="Liegt nur noch bei Google, öffnen dauert etwas länger"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>

@@ -24,6 +24,19 @@ public class AppSettings
     /// <summary>Ordner mit ffmpeg.exe und ffprobe.exe. Leer = automatisch suchen.</summary>
     public string FfmpegFolder { get; set; } = "";
 
+    // ---------- Google Drive ----------
+    /// <summary>Neue Clips in den Google-Drive-Ordner kopieren (Google Drive für den PC lädt sie hoch).</summary>
+    public bool CloudEnabled { get; set; } = false;
+    /// <summary>Ordner im Google-Drive-Laufwerk, z. B. „G:\Meine Ablage\ClipTool“.</summary>
+    public string CloudFolder { get; set; } = "";
+    /// <summary>Hochgeladene Clips nach CloudKeepDays Tagen vom PC löschen.</summary>
+    public bool CloudDeleteLocal { get; set; } = true;
+    public int CloudKeepDays { get; set; } = 7;
+    /// <summary>Nur Clips ab diesem Zeitpunkt (= als es eingeschaltet wurde).</summary>
+    public DateTime? CloudSince { get; set; }
+    /// <summary>Auch die Clips von vorher auslagern.</summary>
+    public bool CloudIncludeOld { get; set; } = false;
+
     // ---------- Spuren ----------
     /// <summary>Namen der Tonspuren 1–6, so wie du sie in OBS zugeteilt hast.</summary>
     public List<string> TrackNames { get; set; } = new() { "Mix (alles)", "Spiel", "Discord", "Spotify", "Mikrofon", "Spur 6" };

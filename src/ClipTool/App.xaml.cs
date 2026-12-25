@@ -239,7 +239,14 @@ public partial class App : Application
     /// </summary>
     public void OpenEditor(string path, bool activate = true)
     {
-        if (!File.Exists(path)) return;
+        if (!File.Exists(path))
+        {
+            if (Ctl.Library.GetMeta(path)?.Offloaded == true)
+                Dialog.Show("Dieser Clip liegt nur noch bei Google, und Google Drive ist gerade nicht erreichbar.\n\n" +
+                            "Starte Google Drive für den PC und prüf, ob du angemeldet und online bist.", "Clip öffnen",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         _main ??= new MainWindow();
         // Nicht dazwischenfunken, wenn man gerade selbst im Hauptfenster arbeitet
         _main.OpenClip(Ctl.Library.CreateInfo(path), select: activate || !_main.IsActive);
@@ -254,6 +261,9 @@ public partial class App : Application
 
     /// <summary>Schliesst den Tab von diesem Clip, damit die Datei frei ist. false = war nicht offen oder exportiert gerade.</summary>
     public bool CloseEditor(string path) => _main?.CloseClip(path) == true;
+
+    /// <summary>Hat der Clip einen offenen Tab?</summary>
+    public bool IsClipOpen(string path) => _main?.IsClipOpen(path) == true;
 
     /// <summary>Wird gerade ein Clip im Editor gezeigt?</summary>
     public bool IsEditorVisible => _main is { IsVisible: true, ActiveEditor: not null };

@@ -92,6 +92,31 @@
                     </StackPanel>
                 </Border>
 
+                <!-- ===== Google Drive ===== -->
+                <TextBlock Text="Google Drive (Platz sparen)" Style="{StaticResource H2}"/>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <CheckBox x:Name="CloudCheck" Content="Neue Clips automatisch zu Google Drive hochladen" Click="CloudCheck_Click"/>
+                        <TextBlock Text="Ordner im Google-Drive-Laufwerk" Style="{StaticResource SubText}" Margin="24,8,0,0"/>
+                        <DockPanel Margin="24,6,0,0">
+                            <Button DockPanel.Dock="Right" Content="Wählen …" Margin="8,0,0,0" Click="BrowseCloudFolder_Click"/>
+                            <Button DockPanel.Dock="Right" Content="Suchen" Margin="8,0,0,0" Click="FindCloudFolder_Click" ToolTip="Google-Drive-Laufwerk automatisch finden"/>
+                            <TextBox x:Name="CloudFolderBox"/>
+                        </DockPanel>
+                        <TextBlock x:Name="CloudInfo" Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="24,4,0,8"/>
+                        <StackPanel Orientation="Horizontal" Margin="24,0,0,0">
+                            <CheckBox x:Name="CloudDeleteCheck" Content="Vom PC löschen nach" VerticalAlignment="Center"/>
+                            <TextBox x:Name="CloudDaysBox" Width="50" Margin="10,0,6,0"/>
+                            <TextBlock Text="Tagen, aber nur wenn der Upload sicher fertig ist" Style="{StaticResource SubText}" FontSize="13" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <CheckBox x:Name="CloudOldCheck" Margin="24,4,0,0" Content="Auch alle alten Clips auslagern (sonst nur Clips ab dem Einschalten)"/>
+                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,10,0,0"
+                                   Text="So geht es: 1. „Google Drive für den PC“ installieren und anmelden. 2. Dort in den Einstellungen „Dateien streamen“ wählen. 3. Hier „Suchen“ drücken, einschalten und speichern. Ausgelagerte Clips bleiben mit einer Wolke in der Bibliothek und starten etwas langsamer."/>
+                        <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Text="Damit Discord nicht laggt: In Google Drive unter Einstellungen → Erweiterte Einstellungen die Upload-Rate begrenzen. Für die halbe Leitung rechnest du deinen Upload in Mbit/s mal 62,5, bei 40 Mbit/s also 2500 KB/s."/>
+                    </StackPanel>
+                </Border>
+
                 <!-- ===== Spuren ===== -->
                 <TextBlock Text="Tonspuren" Style="{StaticResource H2}"/>
                 <Border Style="{StaticResource Card}">
