@@ -51,6 +51,12 @@ public partial class SettingsView : UserControl
         ExportFolderBox.Text = s.ExportFolder;
         FfmpegBox.Text = s.FfmpegFolder;
 
+        CloudCheck.IsChecked = s.CloudEnabled;
+        CloudFolderBox.Text = s.CloudFolder;
+        CloudDeleteCheck.IsChecked = s.CloudDeleteLocal;
+        CloudDaysBox.Text = s.CloudKeepDays.ToString();
+        CloudOldCheck.IsChecked = s.CloudIncludeOld;
+
         for (int i = 0; i < 6; i++) _trackBoxes[i].Text = s.GetTrackName(i);
         FirstIsMixCheck.IsChecked = s.FirstTrackIsMix;
         AutoTrackNamesCheck.IsChecked = s.AutoTrackNamesFromObs;
@@ -109,6 +115,14 @@ public partial class SettingsView : UserControl
         s.SortClipsByGame = SortByGameCheck.IsChecked == true;
         s.ExportFolder = ExportFolderBox.Text.Trim().Trim('"');
         s.FfmpegFolder = FfmpegBox.Text.Trim().Trim('"');
+
+        s.CloudEnabled = CloudCheck.IsChecked == true;
+        s.CloudFolder = CloudFolderBox.Text.Trim().Trim('"');
+        s.CloudDeleteLocal = CloudDeleteCheck.IsChecked == true;
+        // Unlesbare Zahl → lieber den alten Wert behalten, als zu früh zu löschen
+        s.CloudKeepDays = int.TryParse(CloudDaysBox.Text.Trim(), out var days) && days is >= 0 and <= 3650 ? days : old.CloudKeepDays;
+        s.CloudIncludeOld = CloudOldCheck.IsChecked == true;
+        if (s.CloudEnabled && !old.CloudEnabled) s.CloudSince = DateTime.Now;
 
         s.TrackNames = _trackBoxes.Select((tb, i) => string.IsNullOrWhiteSpace(tb.Text) ? $"Spur {i + 1}" : tb.Text.Trim()).ToList();
         s.FirstTrackIsMix = FirstIsMixCheck.IsChecked == true;
@@ -172,6 +186,8 @@ public partial class SettingsView : UserControl
         InstallFfmpegButton.Visibility = ffOk ? Visibility.Collapsed : Visibility.Visible;
 
         ClipFolderInfo.Text = "Aktuell verwendet: " + App.Ctl.ClipFolder;
+        CloudInfo.Text = !App.Ctl.Settings.CloudEnabled ? "Ausgeschaltet."
+            : App.Ctl.CloudStatusText is { Length: > 0 } cloud ? cloud : "Wird gleich geprüft …";
 
         ScreenshotHotkeyInfo.Text = App.Ctl.Hotkeys.Describe(HotkeyAction.Screenshot);
         RecordHotkeyInfo.Text = App.Ctl.Hotkeys.Describe(HotkeyAction.Record);
@@ -198,11 +214,47 @@ public partial class SettingsView : UserControl
     {
         var old = App.Ctl.Settings;
         var s = ReadForm();
+        if (!ConfirmCloud(old, s)) return;
+        CloudDaysBox.Text = s.CloudKeepDays.ToString();
         bool reconnect = s.WebSocketPort != old.WebSocketPort || s.WebSocketPassword != old.WebSocketPassword;
         App.Ctl.SaveSettings(s);
         SaveText.Text = "Gespeichert ✓";
         UpdateLiveInfo();
         if (reconnect) await App.Ctl.ReconnectAsync();
+    }
+
+    /// <summary>Prüft den Google-Drive-Ordner und fragt nach, bevor alte Clips ausgelagert werden. false = nicht speichern.</summary>
+    private static bool ConfirmCloud(AppSettings old, AppSettings s)
+    {
+        if (!s.CloudEnabled) return true;
+        var clipFolder = s.ClipFolder != "" ? s.ClipFolder : App.Ctl.ClipFolder;
+        if (CloudSync.CheckFolder(s.CloudFolder, clipFolder) is { } problem)
+        {
+            Dialog.Show(problem, "Google Drive", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        if (!s.CloudIncludeOld || (old.CloudEnabled && old.CloudIncludeOld)) return true;
+        var after = s.CloudDeleteLocal
+            ? $"Sobald ein Clip sicher hochgeladen ist und älter als {s.CloudKeepDays} Tage ist, wird er vom PC gelöscht, ohne Papierkorb."
+            : "Auf dem PC bleiben sie auch.";
+        return Dialog.Show($"Wirklich auch alle alten Clips zu Google Drive hochladen?\n\n{after}\n\n" +
+                           "Prüf vorher, ob dein Google-Speicher dafür reicht.", "Google Drive",
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+    }
+
+    // Beim Einschalten den Ordner gleich selbst suchen
+    private void CloudCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (CloudCheck.IsChecked == true && CloudFolderBox.Text.Trim() == "") FindCloudFolder();
+    }
+
+    private void FindCloudFolder_Click(object sender, RoutedEventArgs e) => FindCloudFolder();
+
+    private void FindCloudFolder()
+    {
+        if (GoogleDrive.FindFolder() is { } folder) CloudFolderBox.Text = folder;
+        else Dialog.Show("Kein Google-Drive-Laufwerk gefunden. Installiere „Google Drive für den PC“, melde dich an und wähl dort „Dateien streamen“.",
+            "Google Drive", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void Revert_Click(object sender, RoutedEventArgs e) => LoadFrom(App.Ctl.Settings);
@@ -330,6 +382,7 @@ public partial class SettingsView : UserControl
     }
 
     private void BrowseClipFolder_Click(object sender, RoutedEventArgs e) => PickFolder(ClipFolderBox, "Clip-Ordner wählen");
+    private void BrowseCloudFolder_Click(object sender, RoutedEventArgs e) => PickFolder(CloudFolderBox, "Ordner im Google-Drive-Laufwerk wählen");
     private void BrowseExportFolder_Click(object sender, RoutedEventArgs e) => PickFolder(ExportFolderBox, "Export-Ordner wählen");
     private void BrowseFfmpeg_Click(object sender, RoutedEventArgs e) { PickFolder(FfmpegBox, "Ordner mit ffmpeg.exe wählen"); UpdateLiveInfo(); }
 

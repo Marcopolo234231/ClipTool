@@ -22,6 +22,20 @@ public class ClipMeta
     public List<string> Collections { get; set; } = new();
     /// <summary>Spurnamen zum Zeitpunkt der Aufnahme (aus OBS).</summary>
     public List<string> TrackNames { get; set; } = new();
+
+    // ---------- Google Drive (siehe CloudSync) ----------
+    /// <summary>Kopie im Google-Drive-Ordner. Leer = noch keine.</summary>
+    public string CloudPath { get; set; } = "";
+    /// <summary>Pfad auf dem PC, für den CloudPath gewählt wurde. So fällt Umbenennen auf.</summary>
+    public string CloudSource { get; set; } = "";
+    /// <summary>Prüfsumme, Grösse und Änderungszeit vom kopierten Stand. Prüfsumme leer = Kopie nicht fertig.</summary>
+    public string CloudMd5 { get; set; } = "";
+    public long CloudSize { get; set; }
+    public DateTime CloudStamp { get; set; }
+    /// <summary>Upload ist bestätigt, die Datei auf dem PC wird gerade gelöscht.</summary>
+    public bool CloudDeleting { get; set; }
+    /// <summary>Clip liegt nur noch bei Google. Der Eintrag gehört dann zum Pfad im Google-Drive-Ordner.</summary>
+    public bool Offloaded { get; set; }
 }
 
 public class ClipInfo
@@ -39,6 +53,8 @@ public class ClipInfo
     public int AudioTracks { get; set; }
     public int Width { get; set; }
     public int Height { get; set; }
+    /// <summary>Liegt nur noch bei Google, nicht mehr auf dem PC.</summary>
+    public bool InCloud { get; set; }
     public string ThumbnailPath => ClipLibrary.ThumbPathFor(Path, Size);
     /// <summary>Was als Überschrift angezeigt wird: eigener Name oder Spiel.</summary>
     public string DisplayTitle => string.IsNullOrWhiteSpace(Title) ? Game : Title;
@@ -101,6 +117,105 @@ public class ClipLibrary
                 _meta[newPath] = m;
                 Save();
             }
+        }
+    }
+
+    // ================= Google Drive =================
+
+    /// <summary>Zusatz-Infos ändern und speichern. Macht nichts, wenn es zum Pfad keine gibt.</summary>
+    public void UpdateMeta(string path, Action<ClipMeta> change)
+    {
+        lock (_lock)
+        {
+            if (!_meta.TryGetValue(path, out var m)) return;
+            change(m);
+            Save();
+        }
+    }
+
+    /// <summary>Wie oben, legt die Zusatz-Infos aber an, wenn sie fehlen.</summary>
+    public void UpdateMeta(ClipInfo clip, Action<ClipMeta> change)
+    {
+        lock (_lock)
+        {
+            change(GetOrCreate(clip));
+            Save();
+        }
+    }
+
+    public int OffloadedCount
+    {
+        get { lock (_lock) return _meta.Values.Count(m => m.Offloaded); }
+    }
+
+    /// <summary>
+    /// Clips, die nur noch bei Google liegen. Ist Google Drive nicht erreichbar, kommen sie trotzdem (mit den
+    /// gespeicherten Infos). Wurden sie bei Google gelöscht, fehlen sie.
+    /// </summary>
+    public List<ClipInfo> ScanOffloaded(string cloudFolder)
+    {
+        List<string> paths;
+        lock (_lock) paths = _meta.Where(kv => kv.Value.Offloaded).Select(kv => kv.Key).ToList();
+        if (paths.Count == 0) return new();
+        bool reachable = !string.IsNullOrWhiteSpace(cloudFolder) && Directory.Exists(cloudFolder);
+        return paths.Where(p => File.Exists(p) || !reachable || !CloudSync.IsInside(p, cloudFolder)).Select(CreateInfo).ToList();
+    }
+
+    /// <summary>
+    /// Clips, deren Datei auf dem PC nach bestätigtem Upload gelöscht wurde, auf den Google-Drive-Pfad umhängen
+    /// (samt Vorschaubild). Gibt true zurück, wenn sich etwas geändert hat.
+    /// </summary>
+    public bool FinishOffloads()
+    {
+        var thumbs = new List<(string Old, string New)>();
+        lock (_lock)
+        {
+            var marked = _meta.Where(kv => kv.Value.CloudDeleting).ToList();
+            if (marked.Count == 0) return false;
+            foreach (var (local, m) in marked)
+            {
+                m.CloudDeleting = false;
+                if (File.Exists(local)) continue; // Löschen ging nicht, Clip bleibt normal auf dem PC
+                _meta.Remove(local);
+                m.Offloaded = true;
+                m.FileSize = m.CloudSize;
+                _meta[m.CloudPath] = m;
+                thumbs.Add((ThumbPathFor(local, m.CloudSize), ThumbPathFor(m.CloudPath, m.CloudSize)));
+            }
+            Save();
+        }
+        MoveThumbs(thumbs);
+        return thumbs.Count > 0;
+    }
+
+    /// <summary>Google Drive hat einen anderen Laufwerksbuchstaben → alle gemerkten Pfade anpassen.</summary>
+    public void RebaseCloud(string oldFolder, string newFolder)
+    {
+        var thumbs = new List<(string Old, string New)>();
+        lock (_lock)
+        {
+            string Rebase(string p) => System.IO.Path.Combine(newFolder, System.IO.Path.GetRelativePath(oldFolder, p));
+            foreach (var (path, m) in _meta.ToList())
+            {
+                if (!CloudSync.IsInside(m.CloudPath, oldFolder) && !(m.Offloaded && CloudSync.IsInside(path, oldFolder))) continue;
+                if (CloudSync.IsInside(m.CloudPath, oldFolder)) m.CloudPath = Rebase(m.CloudPath);
+                if (!m.Offloaded || !CloudSync.IsInside(path, oldFolder)) continue;
+                var moved = Rebase(path);
+                _meta.Remove(path);
+                _meta[moved] = m;
+                thumbs.Add((ThumbPathFor(path, m.FileSize), ThumbPathFor(moved, m.FileSize)));
+            }
+            Save();
+        }
+        MoveThumbs(thumbs);
+    }
+
+    private static void MoveThumbs(List<(string Old, string New)> thumbs)
+    {
+        foreach (var (from, to) in thumbs)
+        {
+            try { if (File.Exists(from) && !File.Exists(to)) File.Move(from, to); }
+            catch { }
         }
     }
 
@@ -266,6 +381,9 @@ public class ClipLibrary
             clip.Favorite = meta.Favorite;
             clip.Collections = new List<string>(meta.Collections ?? new());
             clip.TrackNames = new List<string>(meta.TrackNames ?? new());
+            clip.InCloud = meta.Offloaded;
+            // Google Drive läuft gerade nicht → die gemerkte Grösse zeigen
+            if (meta.Offloaded && !fi.Exists) clip.Size = meta.FileSize;
             if (meta.FileSize == clip.Size)
             {
                 clip.Duration = meta.Duration;
@@ -283,6 +401,8 @@ public class ClipLibrary
     public async Task EnsureDetailsAsync(ClipInfo clip, FFmpegService ff, CancellationToken ct = default)
     {
         var meta = GetMeta(clip.Path);
+        // Clips bei Google nicht nur für ein fehlendes Vorschaubild herunterladen
+        if (clip.InCloud && meta != null && meta.FileSize == clip.Size) return;
         if (meta == null || meta.FileSize != clip.Size || meta.Duration <= 0)
         {
             var probe = await ff.ProbeAsync(clip.Path, ct);

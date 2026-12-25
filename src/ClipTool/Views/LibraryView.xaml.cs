@@ -33,6 +33,7 @@ public class ClipItem : ObservableObject
     public bool SelectMode { get => _selectMode; set => Set(ref _selectMode, value); }
     public string DurationText => Clip.Duration > 0 ? UiHelpers.FormatTime(Clip.Duration) : "…";
     public string TracksText => Clip.AudioTracks > 0 ? $"{Clip.AudioTracks} Spuren" : "…";
+    public Visibility CloudVisibility => Clip.InCloud ? Visibility.Visible : Visibility.Collapsed;
     public string StarGlyph => Clip.Favorite ? "" : "";
     public Brush StarBrush => Clip.Favorite ? Gold : Brushes.White;
 
@@ -93,7 +94,10 @@ public partial class LibraryView : UserControl
         WatchFolder(folder);
 
         var skip = new[] { App.Ctl.ExportFolder, App.Ctl.ScreenshotFolder };
-        var clips = await Task.Run(() => Lib.Scan(folder, skip));
+        var cloudFolder = App.Ctl.Settings.CloudFolder;
+        // Ausgelagerte Clips gehören weiterhin dazu
+        var clips = await Task.Run(() => Lib.Scan(folder, skip).Concat(Lib.ScanOffloaded(cloudFolder))
+            .DistinctBy(c => c.Path, StringComparer.OrdinalIgnoreCase).ToList());
         if (cts.IsCancellationRequested) return;
 
         // Vorhandene Vorschaubilder gleich übernehmen, damit nichts flackert
@@ -241,8 +245,10 @@ public partial class LibraryView : UserControl
         _visible.Clear();
         foreach (var i in items) _visible.Add(i);
 
-        var total = _all.Sum(c => c.Clip.Size);
-        CountText.Text = $"{_all.Count} Clips · {UiHelpers.FormatSize(total)} · {App.Ctl.ClipFolder}";
+        var total = _all.Where(c => !c.Clip.InCloud).Sum(c => c.Clip.Size);
+        var cloud = _all.Where(c => c.Clip.InCloud).ToList();
+        var cloudText = cloud.Count > 0 ? $" · {cloud.Count} nur bei Google ({UiHelpers.FormatSize(cloud.Sum(c => c.Clip.Size))})" : "";
+        CountText.Text = $"{_all.Count} Clips · {UiHelpers.FormatSize(total)} auf dem PC{cloudText} · {App.Ctl.ClipFolder}";
         UpdateSelectionBar();
         EmptyHint.Visibility = _visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_all.Count == 0)
@@ -436,22 +442,19 @@ public partial class LibraryView : UserControl
         var sel = Selected;
         if (sel.Count == 0) return;
         var size = UiHelpers.FormatSize(sel.Sum(i => i.Clip.Size));
-        if (Dialog.Show($"{sel.Count} Clips ({size}) in den Papierkorb verschieben?\n\nDu kannst sie dort wiederherstellen, bis du den Papierkorb leerst.",
+        var cloudHint = sel.Any(i => HasCloudCopy(i.Clip))
+            ? "\n\nDie Kopien bei Google werden auch gelöscht. Sie landen im Papierkorb von Google Drive." : "";
+        if (Dialog.Show($"{sel.Count} Clips ({size}) in den Papierkorb verschieben?\n\nDu kannst sie dort wiederherstellen, bis du den Papierkorb leerst.{cloudHint}",
                 "Clips löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
 
         int failed = 0;
         foreach (var i in sel)
         {
-            if (Native.MoveToRecycleBin(i.Clip.Path))
-            {
-                Lib.RemoveMeta(i.Clip.Path);
-                try { File.Delete(i.Clip.ThumbnailPath); } catch { }
-            }
-            else failed++;
+            if (!DeleteFiles(i.Clip)) failed++;
         }
         if (failed > 0)
-            Dialog.Show($"{failed} Clips konnten nicht gelöscht werden. Sind sie vielleicht noch im Editor offen?", "Clips löschen",
+            Dialog.Show($"{failed} Clips konnten nicht gelöscht werden. Sind sie vielleicht noch im Editor offen, oder läuft Google Drive nicht?", "Clips löschen",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         await ReloadAsync();
         UpdateSelectionBar();
@@ -612,24 +615,39 @@ public partial class LibraryView : UserControl
         }
     }
 
+    /// <summary>Gibt es bei Google eine Kopie, oder liegt der Clip sogar nur dort?</summary>
+    private bool HasCloudCopy(ClipInfo clip) => clip.InCloud || !string.IsNullOrEmpty(Lib.GetMeta(clip.Path)?.CloudPath);
+
+    /// <summary>Löscht den Clip, sein Vorschaubild und die Kopie bei Google. false = die Datei ging nicht.</summary>
+    private bool DeleteFiles(ClipInfo clip)
+    {
+        var copy = clip.InCloud ? "" : Lib.GetMeta(clip.Path)?.CloudPath ?? "";
+        if (!Native.MoveToRecycleBin(clip.Path)) return false;
+        Lib.RemoveMeta(clip.Path);
+        try { File.Delete(clip.ThumbnailPath); } catch { }
+        if (copy != "" && !(File.Exists(copy) && Native.MoveToRecycleBin(copy)))
+            Log.Write("Kopie bei Google nicht gelöscht (Google Drive nicht erreichbar?): " + copy);
+        return true;
+    }
+
     private async Task DeleteAsync(ClipItem item)
     {
-        var r = Dialog.Show($"„{item.Title}“ ({item.Clip.FileName}) in den Papierkorb verschieben?", "Clip löschen",
+        var r = Dialog.Show(item.Clip.InCloud
+                ? $"„{item.Title}“ ({item.Clip.FileName}) bei Google löschen?\n\nDer Clip liegt nur noch dort. Er landet im Papierkorb von Google Drive."
+                : $"„{item.Title}“ ({item.Clip.FileName}) in den Papierkorb verschieben?" +
+                  (HasCloudCopy(item.Clip) ? "\n\nDie Kopie bei Google wird auch gelöscht. Sie landet im Papierkorb von Google Drive." : ""), "Clip löschen",
             MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (r != MessageBoxResult.Yes) return;
 
         // Ist der Clip noch als Tab offen, zuerst schliessen. Der Player gibt die Datei erst kurz danach frei.
         if (((App)Application.Current).CloseEditor(item.Clip.Path)) await Task.Delay(400);
 
-        if (Native.MoveToRecycleBin(item.Clip.Path))
-        {
-            Lib.RemoveMeta(item.Clip.Path);
-            try { File.Delete(item.Clip.ThumbnailPath); } catch { }
-            await ReloadAsync();
-        }
+        if (DeleteFiles(item.Clip)) await ReloadAsync();
         else
         {
-            Dialog.Show("Löschen ging nicht. Ist der Clip vielleicht noch im Editor offen?", "Clip löschen",
+            Dialog.Show(item.Clip.InCloud
+                    ? "Löschen ging nicht. Läuft Google Drive, und ist der Clip im Editor geschlossen?"
+                    : "Löschen ging nicht. Ist der Clip vielleicht noch im Editor offen?", "Clip löschen",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

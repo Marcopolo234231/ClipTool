@@ -22,6 +22,10 @@ public sealed class AppController : ObservableObject
     public event Action? SettingsChanged;
 
     private readonly DispatcherTimer _tick;
+    private readonly CloudSync _cloud;
+    private readonly DispatcherTimer _cloudTimer;
+    /// <summary>Stand der Google-Drive-Ablage für die Einstellungen (leer = noch nicht gelaufen).</summary>
+    public string CloudStatusText { get; private set; } = "";
     /// <summary>Globale Tastenkombinationen (Clip, Aufnahme, Screenshot …).</summary>
     public HotkeyCenter Hotkeys { get; }
     private DateTime _lastTick = DateTime.Now;
@@ -87,8 +91,56 @@ public sealed class AppController : ObservableObject
         _tick.Tick += (_, _) => OnTick();
         _tick.Start();
 
+        _cloud = new CloudSync(Library)
+        {
+            IsInUse = path => Application.Current?.Dispatcher.Invoke(() => ((App)Application.Current).IsClipOpen(path)) ?? true,
+            Prepare = async clip =>
+            {
+                if (!FFmpeg.IsAvailable) return;
+                try { await Library.EnsureDetailsAsync(clip, FFmpeg); }
+                catch (Exception ex) { Log.Write($"Vorschaubild vor dem Auslagern ({clip.FileName}): {ex.Message}"); }
+            },
+        };
+        _cloudTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _cloudTimer.Tick += (_, _) => _ = SyncCloudAsync();
+        _cloudTimer.Start();
+
         ClipLibrary.CleanupAudioCache();
         Hotkeys.Apply();
+    }
+
+    /// <summary>Neue Clips zu Google Drive kopieren und alte, sicher hochgeladene vom PC löschen.</summary>
+    public async Task SyncCloudAsync()
+    {
+        // Ohne eigenen Clip-Ordner kennt ClipTool den richtigen erst, wenn OBS verbunden war
+        if (!Settings.CloudEnabled || _shuttingDown
+            || (string.IsNullOrWhiteSpace(Settings.ClipFolder) && string.IsNullOrWhiteSpace(_obsRecordDir))) return;
+        try
+        {
+            var s = Settings;
+            var clipFolder = ClipFolder;
+            var skip = new[] { ExportFolder, ScreenshotFolder };
+            var result = await Task.Run(async () =>
+            {
+                if (!string.IsNullOrWhiteSpace(s.CloudFolder) && !Directory.Exists(s.CloudFolder)
+                    && GoogleDrive.FindMoved(s.CloudFolder) is { } moved)
+                {
+                    Log.Write($"Google Drive liegt jetzt hier: {moved}");
+                    Library.RebaseCloud(s.CloudFolder, moved);
+                    s.CloudFolder = moved;
+                    s.Save();
+                }
+                return await _cloud.RunAsync(s, clipFolder, skip);
+            });
+            if (result is not { } r) return;
+            CloudStatusText = r.Status.Describe();
+            if (r.Changed) NotifyClipsChanged();
+        }
+        catch (Exception ex)
+        {
+            CloudStatusText = "Google Drive: " + ex.Message;
+            Log.Write("Google Drive: " + ex);
+        }
     }
 
     private static void Ui(Action a) => Application.Current?.Dispatcher.BeginInvoke(a);
@@ -537,6 +589,7 @@ public sealed class AppController : ObservableObject
 
         _ = StoreTrackNamesForClipAsync(path);
         ClipSaved?.Invoke(path);
+        _ = SyncCloudAsync();
 
         if (!isReplay) return;
 
@@ -682,6 +735,7 @@ public sealed class AppController : ObservableObject
         Hotkeys.Apply();
         UpdateDiscord();
         SettingsChanged?.Invoke();
+        _ = SyncCloudAsync();
     }
 
     /// <summary>Profil speichern und übernehmen. Gibt eine Meldung zurück, wenn die Verknüpfungen nicht gingen.</summary>
@@ -699,6 +753,7 @@ public sealed class AppController : ObservableObject
     {
         _shuttingDown = true;
         _tick.Stop();
+        _cloudTimer.Stop();
         Hotkeys.Dispose();
         _discord?.Dispose();
         _discord = null;

@@ -115,6 +115,9 @@ public partial class MainWindow : Window
         return tab;
     }
 
+    /// <summary>Ist dieser Clip als Tab offen?</summary>
+    public bool IsClipOpen(string path) => _clipTabs.Keys.Any(e => string.Equals(e.ClipPath, path, StringComparison.OrdinalIgnoreCase));
+
     private void HomeTab_Click(object sender, RoutedEventArgs e) => SelectTab(null);
 
     /// <summary>Zeigt einen offenen Clip oder die Übersicht (null).</summary>

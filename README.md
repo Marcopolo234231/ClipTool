@@ -4,7 +4,7 @@
 
 Ein Clip-Programm für Windows im Stil von Medal. **OBS** nimmt im Hintergrund auf (Replay-Puffer mit getrennten Tonspuren pro App), und **ClipTool** macht den Rest: OBS starten, Popup „Clip gespeichert“, Bibliothek, Editor mit Lautstärke pro Spur, Export und ein Recap, wie lange du was gespielt hast.
 
-Alles bleibt auf deinem PC. Es gibt kein Konto und keine Cloud. Die einzige Verbindung ins Internet ist die Update-Suche. Dabei wird nur auf GitHub nachgeschaut, ob es eine neue Version gibt, und die kann man in den Einstellungen auch ausschalten.
+Alles bleibt auf deinem PC, ausser du schaltest die Google-Drive-Ablage ein (standardmässig aus). ClipTool selbst hat kein Konto und keine Cloud. Seine einzige Verbindung ins Internet ist die Update-Suche. Dabei wird nur auf GitHub nachgeschaut, ob es eine neue Version gibt, und die kann man in den Einstellungen auch ausschalten.
 
 ## Installieren
 
@@ -47,6 +47,16 @@ Danach öffnet ClipTool OBS automatisch im Hintergrund und startet den Replay-Pu
 - **Profil:** Name, Profilbild und Statistik, nur lokal.
 - **Anpassen:** Eigener Menüpunkt für das Aussehen: sechs Farbschemas (auch ein helles), eigene Hintergrund- und Akzentfarbe, eigener App-Name, eigenes App-Bild und Verknüpfungen. Farben ändern sich sofort.
 - **Discord-Status (Rich Presence):** In deinem Discord-Profil steht „Spielt ClipTool“ und darunter z.B. „Nimmt auf · Valorant“, „Schneidet Clips im Editor“ oder „Spielt Valorant · Replay-Puffer aktiv“. Läuft nur über die Discord-App auf deinem PC, ohne Server. Wenn kein Spiel offen ist, kann dort auch ein eigener Text stehen (z.B. „Chillt“). Alles unter Einstellungen → Screenshot und Discord.
+
+### Platz sparen mit Google Drive
+
+ClipTool kann neue Clips zu Google Drive hochladen und nach einer Woche vom PC löschen. In der Bibliothek bleiben sie sichtbar (mit einer Wolke) und lassen sich weiter öffnen, laden dann aber aus dem Internet.
+
+1. [Google Drive für den PC](https://support.google.com/drive/answer/10838124) installieren, anmelden und in den Einstellungen „Dateien streamen“ wählen
+2. Damit Discord nicht laggt: dort unter „Erweiterte Einstellungen“ die Upload-Rate begrenzen. Halbe Leitung = Upload in Mbit/s mal 62,5 (bei 40 Mbit/s also 2500 KB/s)
+3. In ClipTool unter Einstellungen → Google Drive „Suchen“ drücken, einschalten und speichern. Die Anzahl Tage ist einstellbar
+
+Vom PC gelöscht wird ein Clip nur, wenn Google Drive den Upload bestätigt hat und die Prüfsumme stimmt, und zwar ohne Papierkorb. Kann ClipTool das nicht erkennen, bleibt der Clip liegen. Exporte und Screenshots werden nicht hochgeladen.
 
 ### Eigener Name und eigenes Bild in Discord
 
