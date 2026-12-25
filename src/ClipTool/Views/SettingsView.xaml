@@ -30,6 +30,8 @@
                         <CheckBox x:Name="StartObsCheck" Content="OBS automatisch öffnen, wenn ClipTool startet"/>
                         <CheckBox x:Name="StartReplayCheck" Content="Replay-Puffer automatisch starten"/>
                         <CheckBox x:Name="StopReplayCheck" Content="Replay-Puffer stoppen, wenn ClipTool beendet wird"/>
+                        <CheckBox x:Name="CloseObsCheck" Content="OBS schliessen, wenn ClipTool beendet wird"
+                                  ToolTip="Läuft in OBS noch eine Aufnahme oder ein Stream, fragt ClipTool zuerst nach. Beim Neustart und bei Updates bleibt OBS offen."/>
 
                         <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>

@@ -203,7 +203,7 @@ public sealed class AppController : ObservableObject
         // Dauerschleife: wenn nicht verbunden, alle 3 Sekunden neu versuchen
         while (!_shuttingDown)
         {
-            if (!Obs.IsConnected) await TryConnectAsync();
+            if (!Obs.IsConnected && !_closingObs) await TryConnectAsync();
             await Task.Delay(3000);
         }
     }
@@ -753,6 +753,41 @@ public sealed class AppController : ObservableObject
         AppBranding.Apply(Settings.Profile);
         SettingsChanged?.Invoke();
         return shortcutProblem;
+    }
+
+    private bool _closingObs;
+
+    /// <summary>Was in OBS gerade läuft und beim Schliessen abgebrochen würde (ohne Replay-Puffer).</summary>
+    public async Task<(bool Recording, bool Streaming)> GetObsOutputsAsync()
+    {
+        // Ohne Verbindung wissen wir es nicht. Dann fragt OBS beim Schliessen selbst nach.
+        if (!Obs.IsConnected) return (false, false);
+        return ((await Obs.GetRecordStatusAsync()).Active, await Obs.GetStreamActiveAsync());
+    }
+
+    /// <summary>
+    /// Stoppt Aufnahme, Stream und Replay-Puffer sauber und schliesst dann OBS.
+    /// Gibt eine Meldung zurück, wenn OBS offen bleibt.
+    /// </summary>
+    public async Task<string?> CloseObsAsync()
+    {
+        _closingObs = true;
+        try
+        {
+            if (!await ObsLauncher.StopAndRequestCloseAsync(Obs))
+                return ObsLauncher.IsRunning() ? "OBS nimmt den Befehl zum Schliessen nicht an. Läuft es als Administrator?" : null;
+
+            bool closed = await ObsLauncher.WaitForExitAsync(TimeSpan.FromSeconds(10));
+            // Noch offen heisst meistens: OBS zeigt selbst eine Frage. Die beantwortet man dort.
+            Log.Write(closed ? "OBS geschlossen." : "OBS ist nach 10 Sekunden noch offen.");
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("OBS schliessen: " + ex.Message);
+            return ex.Message;
+        }
+        finally { _closingObs = false; }
     }
 
     /// <param name="keepReplay">Beim Neustart den Replay-Puffer weiterlaufen lassen.</param>

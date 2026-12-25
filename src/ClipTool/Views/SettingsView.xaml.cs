@@ -43,6 +43,7 @@ public partial class SettingsView : UserControl
         StartObsCheck.IsChecked = s.StartObsOnLaunch;
         StartReplayCheck.IsChecked = s.StartReplayBufferOnLaunch;
         StopReplayCheck.IsChecked = s.StopReplayBufferOnExit;
+        CloseObsCheck.IsChecked = s.CloseObsOnExit;
         PortBox.Text = s.WebSocketPort.ToString();
         PasswordBox.Password = s.WebSocketPassword;
 
@@ -108,6 +109,7 @@ public partial class SettingsView : UserControl
         s.StartObsOnLaunch = StartObsCheck.IsChecked == true;
         s.StartReplayBufferOnLaunch = StartReplayCheck.IsChecked == true;
         s.StopReplayBufferOnExit = StopReplayCheck.IsChecked == true;
+        s.CloseObsOnExit = CloseObsCheck.IsChecked == true;
         s.WebSocketPort = int.TryParse(PortBox.Text.Trim(), out var port) && port is > 0 and < 65536 ? port : 4455;
         s.WebSocketPassword = PasswordBox.Password;
 

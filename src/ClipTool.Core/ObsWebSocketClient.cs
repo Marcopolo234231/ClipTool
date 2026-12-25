@@ -148,6 +148,15 @@ public sealed class ObsWebSocketClient : IDisposable
     public Task StopRecordAsync() => RequestAsync("StopRecord");
     public Task ToggleRecordPauseAsync() => RequestAsync("ToggleRecordPause");
 
+    /// <summary>Läuft gerade ein Stream?</summary>
+    public async Task<bool> GetStreamActiveAsync()
+    {
+        var r = await RequestAsync("GetStreamStatus");
+        return r.TryGetProperty("outputActive", out var a) && a.GetBoolean();
+    }
+
+    public Task StopStreamAsync() => RequestAsync("StopStream");
+
     /// <summary>Name des Profils, das in OBS gerade aktiv ist.</summary>
     public async Task<string?> GetCurrentProfileAsync()
     {

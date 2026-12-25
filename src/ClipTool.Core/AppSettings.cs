@@ -11,6 +11,8 @@ public class AppSettings
     public bool StartObsOnLaunch { get; set; } = true;
     public bool StartReplayBufferOnLaunch { get; set; } = true;
     public bool StopReplayBufferOnExit { get; set; } = false;
+    /// <summary>OBS mitschliessen, wenn ClipTool ganz beendet wird (nicht beim Neustart oder Update).</summary>
+    public bool CloseObsOnExit { get; set; } = true;
     public int WebSocketPort { get; set; } = 4455;
     public string WebSocketPassword { get; set; } = "";
 
