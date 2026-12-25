@@ -68,6 +68,17 @@ public static class GoogleDrive
             : "";
     }
 
+    /// <summary>Link zu einer Datei. null = Google kennt sie noch nicht (Upload nicht fertig).</summary>
+    public static string? FileLink(UploadState state) => RealId(state) is { } id ? $"https://drive.google.com/file/d/{id}/view" : null;
+
+    /// <summary>Seite des Ordners im Browser, dort lässt er sich freigeben. null = noch keine Google-ID.</summary>
+    public static string? FolderLink(string folder) => RealId(ReadState(folder)) is { } id ? $"https://drive.google.com/drive/folders/{id}" : null;
+
+    // Die ID landet in einer Adresse, darum nur Zeichen durchlassen, die Google-IDs wirklich haben
+    private static string? RealId(UploadState state)
+        => state.Id != "" && !state.Id.StartsWith("local", StringComparison.OrdinalIgnoreCase)
+           && state.Id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? state.Id : null;
+
     private static IEnumerable<string> DriveRoots()
     {
         var roots = new List<string>();
@@ -154,6 +165,53 @@ public class CloudSync
         if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(folder)) return false;
         static string Norm(string p) => Path.GetFullPath(p).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
         return Norm(path).StartsWith(Norm(folder), StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ================= Teilen =================
+
+    /// <summary>
+    /// Nur dieser Ordner wird bei Google einmal freigegeben. Clips darin übernehmen die Freigabe, alle anderen bleiben privat.
+    /// </summary>
+    public static string ShareFolder(string cloudFolder) => Path.Combine(cloudFolder, "Geteilt");
+
+    /// <summary>
+    /// Schiebt den Clip bei Google in den Ordner „Geteilt“ und gibt seinen Link zurück.
+    /// path ist der Clip in der Bibliothek (auf dem PC oder ausgelagert). Wirft IOException mit verständlicher Meldung.
+    /// </summary>
+    public Task<string> ShareAsync(string path, string cloudFolder) => MoveSharedAsync(path, shared: true,
+        meta => Path.Combine(ShareFolder(cloudFolder), Path.GetFileName(meta.Offloaded ? path : meta.CloudPath)));
+
+    /// <summary>Holt den Clip aus dem Ordner „Geteilt“ zurück, der Link geht dann für andere nicht mehr.</summary>
+    public Task UnshareAsync(string path, string clipFolder, string cloudFolder) => MoveSharedAsync(path, shared: false,
+        meta => meta.Offloaded
+            ? Path.Combine(cloudFolder, ClipLibrary.GameFolderName(meta.Game), Path.GetFileName(path))
+            : WantedPath(path, clipFolder, cloudFolder, shared: false));
+
+    private async Task<string> MoveSharedAsync(string path, bool shared, Func<ClipMeta, string> wanted)
+    {
+        await _running.WaitAsync();
+        try
+        {
+            return await Task.Run(() =>
+            {
+                var meta = _library.GetMeta(path);
+                var current = meta == null ? "" : meta.Offloaded ? path : meta.CloudPath;
+                if (meta == null || current == "" || !File.Exists(current))
+                    throw new IOException("Der Clip liegt noch nicht bei Google, oder Google Drive läuft gerade nicht.");
+                // Vor dem Verschieben prüfen, sonst liegt ein halb hochgeladener Clip im freigegebenen Ordner
+                var link = GoogleDrive.FileLink(_readState(current));
+                if (shared && (link == null || _readState(current).Committed != true))
+                    throw new IOException("Der Upload ist noch nicht fertig. Versuch es in einer Minute nochmals.");
+                if (meta.CloudShared == shared) return link ?? "";
+
+                var target = MoveCloudFile(current, wanted(meta));
+                if (meta.Offloaded) _library.MoveOffloaded(path, target, m => m.CloudShared = shared);
+                else _library.UpdateMeta(path, m => { m.CloudPath = target; m.CloudShared = shared; });
+                // Beim Verschieben behält die Datei ihre ID. Meldet Google Drive doch eine neue, gilt die.
+                return GoogleDrive.FileLink(_readState(target)) ?? link ?? "";
+            });
+        }
+        finally { _running.Release(); }
     }
 
     /// <summary>
@@ -247,8 +305,9 @@ public class CloudSync
     }
 
     /// <summary>Gleicher Unterordner und Name wie auf dem PC.</summary>
-    private static string WantedPath(string local, string clipFolder, string cloudFolder)
+    private static string WantedPath(string local, string clipFolder, string cloudFolder, bool shared)
     {
+        if (shared) return Path.Combine(ShareFolder(cloudFolder), Path.GetFileName(local));
         var rel = Path.GetRelativePath(clipFolder, local);
         if (rel.StartsWith("..") || Path.IsPathRooted(rel)) rel = Path.GetFileName(local);
         return Path.Combine(cloudFolder, rel);
@@ -267,7 +326,7 @@ public class CloudSync
     {
         // Name und Unterordner so wie beim letzten Mal → nichts zu tun (auch wenn dort „ (2)“ angehängt wurde)
         if (string.Equals(meta.CloudSource, local, StringComparison.OrdinalIgnoreCase)) return;
-        var target = MoveCloudFile(meta.CloudPath, WantedPath(local, clipFolder, cloudFolder));
+        var target = MoveCloudFile(meta.CloudPath, WantedPath(local, clipFolder, cloudFolder, meta.CloudShared));
         _library.UpdateMeta(local, m => { m.CloudPath = target; m.CloudSource = local; });
     }
 
@@ -283,7 +342,9 @@ public class CloudSync
     private void CopyToCloud(ClipInfo clip, string clipFolder, string cloudFolder, CancellationToken ct)
     {
         var old = _library.GetMeta(clip.Path);
-        var wanted = WantedPath(clip.Path, clipFolder, cloudFolder);
+        // Wurde die Kopie bei Google gelöscht, ist sie auch nicht mehr geteilt
+        bool shared = old?.CloudShared == true && File.Exists(old.CloudPath);
+        var wanted = WantedPath(clip.Path, clipFolder, cloudFolder, shared);
         // Schreibt OBS noch daran, geht das Öffnen nicht. Dann beim nächsten Durchgang wieder.
         using var source = new FileStream(clip.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
         var stamp = File.GetLastWriteTimeUtc(clip.Path);
@@ -297,7 +358,7 @@ public class CloudSync
         // Lag hier früher ein ausgelagerter Clip, der bei Google gelöscht wurde, ist sein Eintrag jetzt hinfällig
         if (!replace) _library.RemoveMeta(target);
         // Zuerst merken, wohin: Bricht es ab, wird beim nächsten Mal dieselbe Datei überschrieben
-        _library.UpdateMeta(clip, m => { m.CloudPath = target; m.CloudSource = clip.Path; m.CloudMd5 = ""; });
+        _library.UpdateMeta(clip, m => { m.CloudPath = target; m.CloudSource = clip.Path; m.CloudMd5 = ""; m.CloudShared = shared; });
 
         using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
         using (var dest = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 20))

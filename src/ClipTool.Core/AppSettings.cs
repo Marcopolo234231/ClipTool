@@ -37,6 +37,9 @@ public class AppSettings
     /// <summary>Auch die Clips von vorher auslagern.</summary>
     public bool CloudIncludeOld { get; set; } = false;
 
+    /// <summary>Der Ordner „Geteilt“ wurde bei Google schon für alle mit dem Link freigegeben (sagt der Nutzer).</summary>
+    public bool CloudShareReady { get; set; } = false;
+
     // ---------- Spuren ----------
     /// <summary>Namen der Tonspuren 1–6, so wie du sie in OBS zugeteilt hast.</summary>
     public List<string> TrackNames { get; set; } = new() { "Mix (alles)", "Spiel", "Discord", "Spotify", "Mikrofon", "Spur 6" };

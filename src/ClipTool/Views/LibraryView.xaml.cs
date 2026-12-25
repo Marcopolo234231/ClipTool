@@ -512,6 +512,12 @@ public partial class LibraryView : UserControl
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Für Discord kopieren", () => _ = CopyForDiscordAsync(item)));
         menu.Items.Add(Item("Datei kopieren (volle Qualität)", () => CopyFile(item)));
+        if (HasCloudCopy(item.Clip))
+        {
+            menu.Items.Add(Item("Link kopieren (Google Drive)", () => _ = CopyLinkAsync(item)));
+            if (Lib.GetMeta(item.Clip.Path)?.CloudShared == true)
+                menu.Items.Add(Item("Nicht mehr teilen", () => _ = UnshareAsync(item)));
+        }
         menu.Items.Add(Item("Im Ordner zeigen", () => UiHelpers.ShowInExplorer(item.Clip.Path)));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("In den Papierkorb", () => _ = DeleteAsync(item)));
@@ -588,6 +594,65 @@ public partial class LibraryView : UserControl
         {
             Dialog.Show(ex.Message.Replace(" Die Datei liegt aber im Export-Ordner.", ""), "Datei kopieren",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async Task CopyLinkAsync(ClipItem item)
+    {
+        try
+        {
+            if (!EnsureShareFolder()) return;
+            var link = await App.Ctl.ShareClipAsync(item.Clip.Path);
+            ClipboardHelper.CopyText(link);
+            ((App)Application.Current).ShowOverlay("Link kopiert", "Mit Strg+V einfügen");
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Link kopieren: " + ex.Message);
+            Dialog.Show(ex.Message, "Link kopieren", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>Beim ersten Mal: Ordner „Geteilt“ anlegen und erklären, wie man ihn bei Google freigibt. false = noch nicht fertig.</summary>
+    private static bool EnsureShareFolder()
+    {
+        var s = App.Ctl.Settings;
+        if (s.CloudShareReady) return true;
+        var cloud = s.CloudFolder;
+        if (string.IsNullOrWhiteSpace(cloud) || !Directory.Exists(cloud))
+            throw new IOException("Google Drive ist gerade nicht erreichbar. Läuft das Programm und bist du angemeldet?");
+        var folder = CloudSync.ShareFolder(cloud);
+        Directory.CreateDirectory(folder);
+        if (GoogleDrive.FolderLink(folder) is not { } page)
+            throw new IOException("Google Drive legt den Ordner „Geteilt“ gerade an. Versuch es in einer Minute nochmals.");
+
+        if (Dialog.Show("Damit andere den Link öffnen können, musst du einmal den Ordner „Geteilt“ freigeben:\n\n" +
+                        "1. Gleich öffnet sich der Ordner im Browser.\n" +
+                        "2. Klick oben auf den Ordnernamen, dann „Freigeben“ → „Freigeben“.\n" +
+                        "3. Stell „Allgemeiner Zugriff“ auf „Jeder mit dem Link“, Rolle „Betrachter“.\n\n" +
+                        "Nur Clips, bei denen du „Link kopieren“ drückst, kommen in diesen Ordner. Alle anderen bleiben privat.\n\n" +
+                        "Ordner jetzt öffnen?", "Link kopieren", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return false;
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true });
+        if (Dialog.Show("Ist der Ordner „Geteilt“ jetzt für „Jeder mit dem Link“ freigegeben?", "Link kopieren",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
+        s.CloudShareReady = true;
+        s.Save();
+        return true;
+    }
+
+    private async Task UnshareAsync(ClipItem item)
+    {
+        try
+        {
+            await App.Ctl.UnshareClipAsync(item.Clip.Path);
+            ((App)Application.Current).ShowOverlay("Nicht mehr geteilt", "Der Link geht für andere nicht mehr");
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Nicht mehr teilen: " + ex.Message);
+            Dialog.Show(ex.Message, "Nicht mehr teilen", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

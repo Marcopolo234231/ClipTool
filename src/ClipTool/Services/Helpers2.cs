@@ -12,14 +12,20 @@ namespace ClipTool.Services;
 public static class ClipboardHelper
 {
     public static void CopyFile(string path)
+        => Retry(() => Clipboard.SetFileDropList(new StringCollection { path }),
+            "Die Zwischenablage ist gerade blockiert. Die Datei liegt aber im Export-Ordner.");
+
+    public static void CopyText(string text)
+        => Retry(() => Clipboard.SetText(text), "Die Zwischenablage ist gerade blockiert. Versuch es nochmals.");
+
+    private static void Retry(Action copy, string error)
     {
-        var list = new StringCollection { path };
         // Die Zwischenablage ist manchmal kurz von einem anderen Programm blockiert → ein paar Mal probieren
         for (int i = 0; i < 5; i++)
         {
             try
             {
-                Clipboard.SetFileDropList(list);
+                copy();
                 return;
             }
             catch (COMException)
@@ -27,7 +33,7 @@ public static class ClipboardHelper
                 Thread.Sleep(100);
             }
         }
-        throw new Exception("Die Zwischenablage ist gerade blockiert. Die Datei liegt aber im Export-Ordner.");
+        throw new Exception(error);
     }
 }
 
