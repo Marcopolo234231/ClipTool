@@ -123,6 +123,8 @@ public class CloudSync
 
     private readonly ClipLibrary _library;
     private readonly Func<string, UploadState> _readState;
+    /// <summary>Zuletzt ins Log geschriebener Upload-Zustand pro Clip.</summary>
+    private readonly Dictionary<string, UploadState> _logged = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _running = new(1, 1);
 
     /// <summary>Ist der Clip gerade offen (Editor)? Dann nicht löschen.</summary>
@@ -199,6 +201,7 @@ public class CloudSync
                     var meta = _library.GetMeta(clip.Path);
                     if (meta == null) continue;
                     var state = _readState(meta.CloudPath);
+                    LogState(meta, state);
                     if (state.Committed == false) pending++;
                     if (state.Committed == null || (state.Committed == true && !state.Confirms(meta.CloudMd5))) unknown++;
                     if (!state.Confirms(meta.CloudMd5)) { waiting++; continue; }
@@ -221,6 +224,17 @@ public class CloudSync
             return (new CloudStatus(uploaded, waiting, _library.OffloadedCount, error), changed);
         }
         finally { _running.Release(); }
+    }
+
+    /// <summary>Schreibt ins Log, was Google Drive meldet, aber nur wenn es sich geändert hat.</summary>
+    private void LogState(ClipMeta meta, UploadState state)
+    {
+        if (_logged.TryGetValue(meta.CloudPath, out var last) && last == state) return;
+        _logged[meta.CloudPath] = state;
+        var committed = state.Committed switch { true => "fertig", false => "läuft noch", _ => "unbekannt" };
+        var id = state.Id == "" ? "fehlt" : state.Id.StartsWith("local", StringComparison.OrdinalIgnoreCase) ? "vorläufig" : "vorhanden";
+        var md5 = state.Md5 == "" ? "fehlt" : string.Equals(state.Md5, meta.CloudMd5, StringComparison.OrdinalIgnoreCase) ? "stimmt" : "anders";
+        Log.Write($"Google Drive: {Path.GetFileName(meta.CloudPath)}: Upload {committed}, ID {id}, Prüfsumme {md5}");
     }
 
     /// <summary>Liegt genau dieser Stand der Datei schon im Google-Drive-Ordner?</summary>
