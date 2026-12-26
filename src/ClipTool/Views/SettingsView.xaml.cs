@@ -13,6 +13,9 @@ namespace ClipTool.Views;
 public partial class SettingsView : UserControl
 {
     private readonly List<TextBox> _trackBoxes = new();
+    private readonly List<CheckBox> _muteChecks = new();
+    /// <summary>Stand der Schalter „Immer stumm“ beim Laden. Nur was davon abweicht, hat der Nutzer hier geändert.</summary>
+    private readonly bool[] _muteLoaded = new bool[6];
     private readonly DispatcherTimer _liveTimer = new() { Interval = TimeSpan.FromSeconds(2) };
 
     public SettingsView()
@@ -26,13 +29,17 @@ public partial class SettingsView : UserControl
             var tb = new TextBox { Margin = new Thickness(0, 4, 0, 0) };
             _trackBoxes.Add(tb);
             panel.Children.Add(tb);
+            var mute = new CheckBox { Content = "Immer stumm", Margin = new Thickness(0, 6, 0, 4) };
+            System.Windows.Automation.AutomationProperties.SetName(mute, $"Spur {i + 1} immer stumm");
+            _muteChecks.Add(mute);
+            panel.Children.Add(mute);
             TrackGrid.Children.Add(panel);
         }
 
         _liveTimer.Tick += (_, _) => UpdateLiveInfo();
         IsVisibleChanged += (_, _) =>
         {
-            if (IsVisible) { UpdateLiveInfo(); _liveTimer.Start(); }
+            if (IsVisible) { RefreshMuteChecks(); UpdateLiveInfo(); _liveTimer.Start(); }
             else _liveTimer.Stop();
         };
         LoadFrom(App.Ctl.Settings);
@@ -70,6 +77,18 @@ public partial class SettingsView : UserControl
         return result;
     }
 
+    private void LoadMuteChecks(AppSettings s)
+    {
+        for (int i = 0; i < 6; i++)
+            _muteChecks[i].IsChecked = _muteLoaded[i] = s.IsAlwaysMuted(i, s.GetTrackName(i));
+    }
+
+    /// <summary>„Beim Öffnen immer stumm“ kann inzwischen im Editor geändert worden sein. Eigene, ungespeicherte Änderungen bleiben.</summary>
+    private void RefreshMuteChecks()
+    {
+        if (!_muteChecks.Where((c, i) => (c.IsChecked == true) != _muteLoaded[i]).Any()) LoadMuteChecks(App.Ctl.Settings);
+    }
+
     private void LoadHotkeys(AppSettings s)
     {
         ScreenshotHotkeyBox.Text = s.ScreenshotHotkey;
@@ -102,6 +121,7 @@ public partial class SettingsView : UserControl
         ProfileSyncCheck.IsChecked = s.ProfileSyncEnabled;
 
         for (int i = 0; i < 6; i++) _trackBoxes[i].Text = s.GetTrackName(i);
+        LoadMuteChecks(s);
         FirstIsMixCheck.IsChecked = s.FirstTrackIsMix;
         AutoTrackNamesCheck.IsChecked = s.AutoTrackNamesFromObs;
 
@@ -167,6 +187,11 @@ public partial class SettingsView : UserControl
         if (s.CloudEnabled && !old.CloudEnabled) s.CloudSince = DateTime.Now;
         s.ProfileSyncEnabled = ProfileSyncCheck.IsChecked == true;
 
+        for (int i = 0; i < 6; i++)
+        {
+            bool muted = _muteChecks[i].IsChecked == true;
+            if (muted != _muteLoaded[i]) s.SetNumberMuted(i, old.GetTrackName(i), muted);
+        }
         s.TrackNames = _trackBoxes.Select((tb, i) => string.IsNullOrWhiteSpace(tb.Text) ? $"Spur {i + 1}" : tb.Text.Trim()).ToList();
         s.FirstTrackIsMix = FirstIsMixCheck.IsChecked == true;
         s.AutoTrackNamesFromObs = AutoTrackNamesCheck.IsChecked == true;
@@ -267,6 +292,7 @@ public partial class SettingsView : UserControl
         CloudDaysBox.Text = s.CloudKeepDays.ToString();
         bool reconnect = s.WebSocketPort != old.WebSocketPort || s.WebSocketPassword != old.WebSocketPassword;
         App.Ctl.SaveSettings(s);
+        LoadMuteChecks(s);
         _loaded = ToJson(ReadForm());
         SaveText.Text = "Gespeichert ✓";
         UpdateLiveInfo();

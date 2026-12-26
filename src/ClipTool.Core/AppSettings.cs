@@ -53,6 +53,11 @@ public class AppSettings
     public bool FirstTrackIsMix { get; set; } = true;
     /// <summary>Namen der Spuren, die im Editor beim Öffnen immer stumm sind (z.B. "Spotify").</summary>
     public List<string> MutedTracks { get; set; } = new();
+    /// <summary>
+    /// Spuren (1–6), die im Editor beim Öffnen immer stumm sind, egal wie sie gerade heissen.
+    /// Gehört wie die Spurnamen zu diesem PC und wird nicht abgeglichen.
+    /// </summary>
+    public List<int> MutedTrackNumbers { get; set; } = new();
 
     // ---------- Popup / nach dem Clippen ----------
     public bool ShowOverlay { get; set; } = true;
@@ -153,6 +158,30 @@ public class AppSettings
             ? TrackNames[index]
             : $"Spur {index + 1}";
 
+    /// <summary>Soll diese Spur (index ab 0) beim Öffnen stumm sein, wegen ihrer Nummer oder wegen ihres Namens?</summary>
+    public bool IsAlwaysMuted(int index, string name)
+        => MutedTrackNumbers.Contains(index + 1) || MutedTracks.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Spur nach Nummer immer stumm (für die Einstellungen). Aus gilt auch für den Namen, sonst bliebe sie stumm.</summary>
+    public void SetNumberMuted(int index, string name, bool muted)
+    {
+        ClearAlwaysMuted(index, name);
+        if (muted) MutedTrackNumbers = MutedTrackNumbers.Append(index + 1).Order().ToList();
+    }
+
+    /// <summary>Alle Spuren mit diesem Namen immer stumm (für den Editor). Aus gilt auch für die Nummer.</summary>
+    public void SetNameMuted(int index, string name, bool muted)
+    {
+        ClearAlwaysMuted(index, name);
+        if (muted) MutedTracks.Add(name);
+    }
+
+    private void ClearAlwaysMuted(int index, string name)
+    {
+        MutedTrackNumbers.RemoveAll(n => n == index + 1);
+        MutedTracks.RemoveAll(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+    }
+
     public static AppSettings Load()
     {
         var s = JsonStore.Load<AppSettings>(AppPaths.SettingsFile);
@@ -161,6 +190,7 @@ public class AppSettings
         s.TrackNames ??= new();
         while (s.TrackNames.Count < 6) s.TrackNames.Add($"Spur {s.TrackNames.Count + 1}");
         s.MutedTracks ??= new();
+        s.MutedTrackNumbers ??= new();
         s.AlwaysGames ??= new();
         s.NeverGames ??= new();
         s.Profile ??= new();

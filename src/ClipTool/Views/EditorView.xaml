@@ -233,7 +233,7 @@
                                     </DockPanel>
                                     <CheckBox Content="Beim Öffnen immer stumm" FontSize="12" IsChecked="{Binding AlwaysMuted, Mode=TwoWay}"
                                               Visibility="{Binding AlwaysMutedVisibility}"
-                                              ToolTip="Gilt für jeden Clip mit einer Spur, die so heisst"/>
+                                              ToolTip="Gilt für jeden Clip mit einer Spur, die so heisst. Nach Spurnummer geht es in den Einstellungen unter „Tonspuren“."/>
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
