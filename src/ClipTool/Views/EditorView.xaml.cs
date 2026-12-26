@@ -258,7 +258,7 @@ public partial class EditorView : UserControl
                          : i < _clip.TrackNames.Count && !string.IsNullOrWhiteSpace(_clip.TrackNames[i]) ? _clip.TrackNames[i]
                          : s.GetTrackName(i);
                 bool isMix = i == 0 && s.FirstTrackIsMix && _probe.AudioTrackCount > 1;
-                bool always = !isMix && s.MutedTracks.Contains(name, StringComparer.OrdinalIgnoreCase);
+                bool always = !isMix && s.IsAlwaysMuted(i, name);
                 var vm = new TrackVm(i, name)
                 {
                     Muted = isMix || always,
@@ -711,12 +711,8 @@ public partial class EditorView : UserControl
     private static void SaveAlwaysMuted(TrackVm t)
     {
         var s = App.Ctl.Settings;
-        s.MutedTracks.RemoveAll(n => string.Equals(n, t.Name, StringComparison.OrdinalIgnoreCase));
-        if (t.AlwaysMuted)
-        {
-            s.MutedTracks.Add(t.Name);
-            t.Muted = true;
-        }
+        s.SetNameMuted(t.Index, t.Name, t.AlwaysMuted);
+        if (t.AlwaysMuted) t.Muted = true;
         s.Save();
     }
 
